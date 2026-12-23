@@ -1,0 +1,24 @@
+<resources>
+    <string name="app_name">CRT Sync Test</string>
+    <string name="waiting">Waiting for the camera…</string>
+    <string name="minus_coarse">−0.1</string>
+    <string name="minus_fine">−0.01</string>
+    <string name="plus_fine">+0.01</string>
+    <string name="plus_coarse">+0.1</string>
+    <string name="preset_pal">50.00</string>
+    <string name="preset_ntsc">59.94</string>
+    <string name="preset_sixty">60.00</string>
+    <string name="preset_console">60.10</string>
+    <string name="sync_on">Sync: on</string>
+    <string name="sync_off">Sync: off (auto)</string>
+    <string name="lock_off">Lock focus + color</string>
+    <string name="lock_on">Focus + color locked</string>
+    <string name="iso">ISO %1$d</string>
+    <string name="record">Record</string>
+    <string name="stop">Stop</string>
+    <string name="copy_report">Copy report</string>
+    <string name="report_copied">Report copied</string>
+    <string name="permission_needed">Camera permission is needed. Tap here to allow it.</string>
+    <string name="saved">Saved to Movies/CRT Camera</string>
+    <string name="hz">%1$.2f Hz</string>
+</resources>
