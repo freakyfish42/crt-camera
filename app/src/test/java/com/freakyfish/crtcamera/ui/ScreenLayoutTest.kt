@@ -6,7 +6,7 @@ import org.junit.Test
 
 /** Sizes are in dp here; the math is the same in pixels. */
 class ScreenLayoutTest {
-    private val sizes = Sizes(bar = 100, zoom = 56, panelUpright = 340, panelSideways = 320)
+    private val sizes = Sizes(bar = 88, zoom = 56, panelUpright = 340, panelSideways = 296, stripUpright = 56, stripSideways = 92)
     private val pixelInsets = Edges(top = 52, bottom = 24)
 
     private fun pixel(rotation: Int, open: Boolean = true) =
@@ -38,7 +38,7 @@ class ScreenLayoutTest {
     @Test
     fun sidewaysThePanelIsAColumnNextToTheShutter() {
         val boxes = pixel(270)
-        assertEquals(320, boxes.panel.height)
+        assertEquals(296, boxes.panel.height)
         assertEquals(412, boxes.panel.width)
         assertEquals(boxes.panel.top, boxes.free.bottom)
         assertTrue(boxes.free.height > boxes.panel.height)
@@ -51,6 +51,63 @@ class ScreenLayoutTest {
         assertEquals(Box(0, 52, 40, 479), statusBox(free, 40, 90))
         assertEquals(Box(372, 52, 412, 479), statusBox(free, 40, 270))
         assertEquals(Box(0, 52, 372, 479), messageBox(free, 40, 270))
+    }
+
+    @Test
+    fun anOpenPanelNeverCoversThePictureSideways() {
+        for (rotation in listOf(90, 270)) {
+            val boxes = pixel(rotation)
+            assertTrue(boxes.picture.bottom <= boxes.panel.top)
+            assertTrue(boxes.picture.top >= pixelInsets.top)
+            assertTrue("still large", boxes.picture.height > boxes.preview.height * 6 / 10)
+            assertEquals(16f / 9, boxes.picture.height.toFloat() / boxes.picture.width, 0.02f)
+        }
+    }
+
+    @Test
+    fun uprightThePictureMovesUpUntilTheScreenIsInSight() {
+        val boxes = pixel(0)
+        assertEquals(boxes.preview.width, boxes.picture.width)
+        val screen = screenGuide(boxes.picture, sideways = false)
+        assertTrue(screen.top >= boxes.free.top && screen.bottom <= boxes.free.bottom)
+        assertEquals(boxes.preview, pixel(0, open = false).picture)
+    }
+
+    @Test
+    fun quickControlsStayBesideTheScreenSideways() {
+        val boxes = pixel(270, open = false)
+        val screen = screenGuide(boxes.picture, sideways = true)
+        assertTrue(boxes.strip.bottom <= screen.top)
+        assertTrue(boxes.zoom.top >= screen.bottom)
+        assertEquals(boxes.strip.bottom, boxes.free.top)
+        val upright = pixel(0, open = false)
+        assertEquals(upright.zoom.top, upright.strip.bottom)
+        assertEquals(upright.strip.top, upright.free.bottom)
+    }
+
+    @Test
+    fun screenGuideIsFourByThreeInTheMiddle() {
+        val picture = Box(0, 0, 900, 1600)
+        assertEquals(Box(0, 200, 900, 1400), screenGuide(picture, sideways = true))
+        assertEquals(Box(0, 462, 900, 1137), screenGuide(picture, sideways = false))
+    }
+
+    @Test
+    fun touchesBecomePartsOfThePicture() {
+        val picture = Box(100, -50, 300, 350)
+        assertEquals(0.5f to 0.25f, touchInPicture(picture, 200f, 50f))
+        assertEquals(null, touchInPicture(picture, 99f, 50f))
+        assertEquals(null, touchInPicture(Box(0, 0, 0, 0), 0f, 0f))
+    }
+
+    @Test
+    fun boxesMoveAndOverlap() {
+        val a = Box(0, 0, 100, 200)
+        val b = Box(10, -40, 50, 100)
+        assertEquals(a, between(a, b, 0f))
+        assertEquals(b, between(a, b, 1f))
+        assertEquals(Box(5, -20, 75, 150), between(a, b, 0.5f))
+        assertEquals(Box(10, 0, 50, 100), b.within(a))
     }
 
     @Test

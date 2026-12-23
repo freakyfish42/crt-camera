@@ -45,6 +45,11 @@ internal class ShutterButton(context: Context) : View(context) {
         if (recording != this.recording) {
             this.recording = recording
             animator?.cancel()
+            if (!isLaidOut) {
+                square = if (recording) 1f else 0f
+                describe()
+                return
+            }
             animator = ValueAnimator.ofFloat(square, if (recording) 1f else 0f).apply {
                 duration = 180
                 addUpdateListener { square = it.animatedValue as Float; invalidate() }
@@ -136,7 +141,7 @@ internal class BandView(context: Context, private val onMove: (Float) -> Unit) :
     init {
         isFocusable = true
         contentDescription = context.getString(R.string.band_move)
-        minimumHeight = dp(112)
+        minimumHeight = dp(96)
         describe()
     }
 

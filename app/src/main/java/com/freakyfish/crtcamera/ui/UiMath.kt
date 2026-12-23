@@ -2,6 +2,8 @@ package com.freakyfish.crtcamera.ui
 
 import java.util.Locale
 import kotlin.math.abs
+import kotlin.math.atan2
+import kotlin.math.hypot
 import kotlin.math.ln
 import kotlin.math.pow
 import kotlin.math.roundToInt
@@ -33,6 +35,10 @@ fun fractionToValue(fraction: Float, from: Float, to: Float): Float {
     val twoSided = from < 0f && to > 0f
     return if (twoSided && abs(value) < 0.03f * (to - from) / 2) 0f else value
 }
+
+/** Kelvin in steps of 50, spaced like ISO because the same step shows less at the cool end. */
+fun fractionToKelvin(fraction: Float, range: IntRange): Int =
+    ((fractionToIso(fraction, range) + 25) / 50 * 50).coerceIn(range)
 
 /** "0", "+35" or "-20" for -1..1. */
 fun formatAmount(value: Float, signed: Boolean): String {
@@ -70,7 +76,16 @@ data class Enabled(
     val setup: Boolean,
     val detect: Boolean,
     val refresh: Boolean,
+    /** Picking any rate or setup, and turning sync on or off. */
+    val rates: Boolean,
+    /** Moving the band. */
+    val band: Boolean,
+    /** Without sync the exposure is automatic. */
+    val iso: Boolean,
+    val autoIso: Boolean,
     val shutter: Boolean,
+    /** Tapping the picture to focus. */
+    val touchFocus: Boolean,
 )
 
 fun enabledFor(state: UiState): Enabled {
@@ -80,7 +95,12 @@ fun enabledFor(state: UiState): Enabled {
         setup = quiet && !detecting,
         detect = quiet && !detecting,
         refresh = !detecting,
+        rates = !detecting && !state.recording,
+        band = state.sync && !detecting && (!state.busy || state.recording),
+        iso = state.sync && !detecting,
+        autoIso = state.sync && !detecting && quiet,
         shutter = !state.busy && !detecting && state.blocker == null,
+        touchFocus = !detecting && state.blocker == null,
     )
 }
 
@@ -98,3 +118,13 @@ fun nearestAngle(current: Float, target: Float): Float {
     val delta = (((target - current) % 360f) + 540f) % 360f - 180f
     return current + delta
 }
+
+/**
+ * How far the phone is turned clockwise from upright, -180..180, from gravity along its right and upper
+ * side. Null when it lies too flat to tell.
+ */
+fun clockwiseTurn(right: Float, up: Float): Float? =
+    if (hypot(right, up) < 3f) null else Math.toDegrees(atan2(-right, up).toDouble()).toFloat()
+
+/** How far a phone turned by [turn] is off its hold, -180..180, clockwise being positive. */
+fun tilt(turn: Float, rotation: Int): Float = Math.floorMod(((turn - rotation) * 100).roundToInt() + 18000, 36000) / 100f - 180f

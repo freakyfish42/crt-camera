@@ -35,6 +35,7 @@ internal class LookPage(context: Context, private val actions: UiActions) : Page
         val slider = SliderRow(
             context,
             text(field.title),
+            valueToFraction(0f, field.from, 1f),
             { formatAmount(fractionToValue(it, field.from, 1f), field.twoSided) },
         ) { actions.setLook(field.set(look, fractionToValue(it, field.from, 1f)), null) }
         field to add(slider, top = 2)
@@ -42,16 +43,16 @@ internal class LookPage(context: Context, private val actions: UiActions) : Page
     private val phosphors: Choices<Phosphor?>
 
     init {
-        add(context.label(text(R.string.look_phosphor)), top = 10)
         phosphors = Choices(
             text(R.string.look_phosphor),
             { phosphorName(it) },
             { _, it -> actions.setLook(look.copy(phosphor = it), null) },
-            add(FlowLayout(context)),
+            FlowLayout(context),
         )
+        add(LabeledRow(context, text(R.string.look_phosphor), phosphors.view))
         val reset = context.pill(text(R.string.look_reset))
         reset.setOnClickListener { actions.setLook(Look(), LookPreset.NATURAL) }
-        content.addView(reset, params(WRAP, WRAP, top = dp(12)))
+        content.addView(reset, params(WRAP, WRAP, top = dp(8)))
     }
 
     private fun phosphorName(phosphor: Phosphor?): String = text(

@@ -1,15 +1,21 @@
 package com.freakyfish.crtcamera.ui
 
+import android.graphics.Bitmap
 import com.freakyfish.crtcamera.CaptureMode
+import com.freakyfish.crtcamera.Guide
 import com.freakyfish.crtcamera.Look
 import com.freakyfish.crtcamera.LookPreset
 import com.freakyfish.crtcamera.OutputRate
 import com.freakyfish.crtcamera.Resolution
+import com.freakyfish.crtcamera.SavedSetup
+import com.freakyfish.crtcamera.WhiteBalance
 import com.freakyfish.crtcamera.video.Codec
 
 /** Everything the screen shows. The screen holds no camera state of its own. */
 data class UiState(
     val refreshHz: Double = 50.0,
+    /** False until the rate was measured or picked; until then it is only a guess. */
+    val refreshKnown: Boolean = true,
     val sync: Boolean = true,
     /** Null when not measuring, else 0..1. */
     val detectProgress: Float? = null,
@@ -32,7 +38,14 @@ data class UiState(
     /** 0 is far away, 1 is as near as the lens goes. */
     val focus: Float = 0f,
     val peaking: Boolean = false,
-    val whiteBalanceLocked: Boolean = false,
+    /** Where the person tapped to focus and the lens is held, as parts of the upright preview's width and height. */
+    val focusPoint: FocusPoint? = null,
+    val guide: Guide = Guide.NONE,
+    val whiteBalance: WhiteBalance = WhiteBalance.AUTO,
+    /** Used with manual white balance. Higher makes the picture warmer. */
+    val kelvin: Int = 6500,
+    val kelvinRange: IntRange = 2500..10000,
+    val manualWhiteBalance: Boolean = true,
     val sound: Boolean = true,
     val microphones: List<String> = listOf("Phone"),
     val microphone: Int = 0,
@@ -40,6 +53,9 @@ data class UiState(
     val soundLevel: Float? = null,
     val look: Look = Look(),
     val preset: LookPreset? = LookPreset.NATURAL,
+    val setups: List<SavedSetup> = emptyList(),
+    /** Small picture of the newest video or photo, for the button that opens it. */
+    val lastCapture: Bitmap? = null,
     val recording: Boolean = false,
     /** True while a video is being closed or a photo saved; the shutter button is disabled. */
     val busy: Boolean = false,
@@ -51,6 +67,10 @@ data class UiState(
     /** Set when the camera can't run; covers the preview with this text and a button. */
     val blocker: Blocker? = null,
 )
+
+data class FocusPoint(val x: Float, val y: Float, val state: FocusState)
+
+enum class FocusState { SEARCHING, FOCUSED, FAILED }
 
 data class Blocker(val message: String, val button: String?)
 
@@ -72,7 +92,16 @@ interface UiActions {
     fun setManualFocus(on: Boolean)
     fun setFocus(focus: Float)
     fun setPeaking(on: Boolean)
-    fun setWhiteBalanceLocked(on: Boolean)
+    fun setWhiteBalance(mode: WhiteBalance)
+    fun setKelvin(kelvin: Int)
+    /** Focuses on a spot, given as parts of the upright preview's width and height, and stays there. */
+    fun focusAt(x: Float, y: Float)
+    fun setGuide(guide: Guide)
+    /** Keeps the current settings under [name], replacing a setup with the same name. */
+    fun saveSetup(name: String)
+    fun useSetup(setup: SavedSetup)
+    fun deleteSetup(setup: SavedSetup)
+    fun openLastCapture()
     fun setSound(on: Boolean)
     fun setMicrophone(index: Int)
     /** [preset] is null when the person moved a slider. */

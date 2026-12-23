@@ -5,11 +5,18 @@
     <string name="back">Back</string>
     <string name="cancel">Cancel</string>
 
+    <string name="step_point">Point the phone at the screen.</string>
+    <string name="step_detect">Tap Detect, hold still for 11 seconds.</string>
+    <string name="step_record">Move a leftover band away, then record.</string>
+    <string name="got_it">Got it</string>
+
     <string name="shutter_video">Start recording</string>
     <string name="shutter_stop">Stop recording</string>
     <string name="shutter_photo">Take photo</string>
     <string name="mode_video">Video</string>
     <string name="mode_photo">Photo</string>
+    <string name="open_last">Open last video or photo</string>
+    <string name="controls">Controls</string>
     <string name="controls_show">Show controls</string>
     <string name="controls_hide">Hide controls</string>
     <string name="zoom">Zoom</string>
@@ -20,15 +27,26 @@
     <string name="tab_crt">CRT</string>
     <string name="tab_camera">Camera</string>
     <string name="tab_look">Look</string>
+    <string name="tab_video">Video</string>
 
     <string name="detect">Detect refresh rate</string>
     <string name="measuring">Measuring… %1$d%%</string>
+    <string name="measuring_hold_still">Measuring, hold the phone still</string>
+    <string name="detect_short">Detect</string>
+    <string name="detect_cancel">Cancel measuring</string>
+    <string name="cancel_percent">Cancel %1$d%%</string>
+    <string name="refresh_choose">Refresh rate %1$s. Choose another</string>
+    <string name="found_help">Found. If a band is left, move it with the arrows.</string>
+    <string name="nothing_found">Not found</string>
+    <string name="nothing_found_help">Fill the picture with a bright, still screen and hold the phone steady. Or pick the rate from the list.</string>
     <string name="refresh_rate">Refresh rate</string>
     <string name="refresh_step">Refresh rate %1$s</string>
     <string name="more_presets">List…</string>
     <string name="sync">Sync</string>
     <string name="band_hold">Hold band still</string>
-    <string name="band_hint">If a thin band is left, drag it to where it shows least.</string>
+    <string name="band">Band</string>
+    <string name="focus_held">Focus held. Tap for auto</string>
+    <string name="back_while_recording">Stop the recording first</string>
     <string name="band_move">Move band</string>
     <string name="band_position">%1$d%% from the top</string>
     <string name="band_up">Move band up</string>
@@ -38,14 +56,13 @@
     <string name="group">Show</string>
     <string name="group_all">All</string>
     <string name="group_tv">TV</string>
-    <string name="group_consoles">Consoles</string>
     <string name="group_computers">Computers</string>
     <string name="group_pc">PC monitors</string>
     <string name="group_arcade">Arcade</string>
 
     <string name="resolution">Resolution</string>
-    <string name="output_rate">Video frame rate</string>
-    <string name="codec">Video format</string>
+    <string name="output_rate">Frame rate</string>
+    <string name="codec">Format</string>
     <string name="iso_title">ISO</string>
     <string name="iso_auto">Auto</string>
     <string name="iso_auto_description">Set ISO automatically</string>
@@ -56,7 +73,17 @@
     <string name="focus_far">Far</string>
     <string name="focus_near">Near</string>
     <string name="peaking">Highlight sharp edges</string>
-    <string name="white_balance_lock">Lock white balance</string>
+    <string name="focus_picture">Picture. Focus on the middle</string>
+    <string name="white_balance">White balance</string>
+    <string name="white_balance_auto">Auto</string>
+    <string name="white_balance_locked">Locked</string>
+    <string name="white_balance_manual">Manual</string>
+    <string name="color_temperature">Color temperature</string>
+    <string name="kelvin_value">%1$d K</string>
+    <string name="guide">Guide</string>
+    <string name="guide_none">Off</string>
+    <string name="guide_grid">Grid</string>
+    <string name="guide_screen">4:3</string>
     <string name="sound">Record sound</string>
     <string name="microphone">Microphone</string>
 
@@ -74,5 +101,27 @@
     <string name="phosphor_off">Off</string>
     <string name="phosphor_green">Green</string>
     <string name="phosphor_amber">Amber</string>
+    <string name="reset">Reset</string>
     <string name="look_reset">Reset all</string>
+
+    <string name="group_consoles_ntsc">Consoles, NTSC</string>
+    <string name="group_consoles_pal">Consoles, PAL</string>
+    <string name="group_setups">My setups</string>
+    <string name="search_hint">Search name or Hz</string>
+    <string name="search_clear">Clear search</string>
+    <string name="search_empty">Nothing found</string>
+    <string name="setup_save">Save current setup</string>
+    <string name="setup_save_as">as “%1$s”</string>
+    <string name="setup_change_name">Change name</string>
+    <string name="setup_name">Name of the setup</string>
+    <string name="setup_name_plain">%1$s Hz screen</string>
+    <string name="setup_name_again">%1$s (%2$d)</string>
+    <string name="save">Save</string>
+    <string name="replace">Replace</string>
+    <string name="setup_details">%1$s Hz · %2$d fps · ISO %3$d</string>
+    <string name="setup_details_look">%1$s · %2$s</string>
+    <string name="setup_delete">Delete %1$s</string>
+    <string name="setup_delete_question">Delete “%1$s”?</string>
+    <string name="delete">Delete</string>
+    <string name="keep">Keep</string>
 </resources>

@@ -1,51 +1,33 @@
 package com.freakyfish.crtcamera.ui
 
 import android.content.Context
-import android.widget.TextView
-import com.freakyfish.crtcamera.OutputRate
+import com.freakyfish.crtcamera.Guide
 import com.freakyfish.crtcamera.R
-import com.freakyfish.crtcamera.Resolution
-import com.freakyfish.crtcamera.video.Codec
+import com.freakyfish.crtcamera.WhiteBalance
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
-internal fun zoomChoices(context: Context, actions: UiActions, view: android.view.ViewGroup) =
-    Choices<Float>(context.getString(R.string.zoom), ::formatZoom, { _, zoom -> actions.setZoom(zoom) }, view)
+internal fun zoomChoices(context: Context, actions: UiActions, view: android.view.ViewGroup) = Choices<Float>(
+    context.getString(R.string.zoom), ::formatZoom, { _, zoom -> actions.setZoom(zoom) }, view, onPicture = true,
+)
 
 internal fun selectedZoom(state: UiState): Int = state.zooms.indexOfFirst { abs(it - state.zoom) < 0.01f }
 
+/** What can change at any time, also while recording. */
 internal class CameraPage(context: Context, private val actions: UiActions) : Page(context) {
     private var isoRange = UiState().isoRange
-    private val zoomTitle: TextView
-    private val zooms: Choices<Float>
-    private val resolutions: Choices<Resolution>
-    private val rates: Choices<OutputRate>
-    private val codecs: Choices<Codec>
+    private var kelvinRange = UiState().kelvinRange
     private val iso: SliderRow
     private val autoIso = context.pill(text(R.string.iso_auto))
     private val focusModes: Choices<Boolean>
     private val focus: SliderRow
     private val peaking: ToggleRow
-    private val whiteBalance: ToggleRow
-    private val sound: ToggleRow
-    private val microphoneTitle: TextView
-    private val microphones: Choices<String>
+    private val whiteBalance: Choices<WhiteBalance>
+    private val kelvin: SliderRow
+    private val guides: Choices<Guide>
 
     init {
-        zoomTitle = title(R.string.zoom)
-        zooms = zoomChoices(context, actions, add(FlowLayout(context)))
-        title(R.string.resolution)
-        resolutions = Choices(
-            text(R.string.resolution), { it.label }, { _, it -> actions.setResolution(it) }, add(FlowLayout(context)),
-        )
-        title(R.string.output_rate)
-        rates = Choices(
-            text(R.string.output_rate), { it.fps.toString() }, { _, it -> actions.setOutputRate(it) }, add(FlowLayout(context)),
-        )
-        title(R.string.codec)
-        codecs = Choices(text(R.string.codec), { it.label }, { _, it -> actions.setCodec(it) }, add(FlowLayout(context)))
-
-        iso = SliderRow(context, text(R.string.iso_title), { fractionToIso(it, isoRange).toString() }) {
+        iso = SliderRow(context, text(R.string.iso_title), format = { fractionToIso(it, isoRange).toString() }) {
             actions.setIso(fractionToIso(it, isoRange))
         }
         autoIso.contentDescription = text(R.string.iso_auto_description)
@@ -53,31 +35,58 @@ internal class CameraPage(context: Context, private val actions: UiActions) : Pa
         val isoRow = context.row()
         isoRow.addView(iso, params(0, WRAP, 1f))
         isoRow.addView(autoIso, params(WRAP, WRAP).apply { marginStart = dp(12) })
-        add(isoRow, top = 12)
+        add(isoRow)
 
-        title(R.string.focus)
         focusModes = Choices(
             text(R.string.focus),
             { manual -> text(if (manual) R.string.focus_manual else R.string.focus_auto) },
             { _, it -> actions.setManualFocus(it) },
-            add(FlowLayout(context)),
+            FlowLayout(context),
         )
-        focus = SliderRow(context, text(R.string.focus_distance), ::focusText) { actions.setFocus(it) }
+        add(LabeledRow(context, text(R.string.focus), focusModes.view))
+        focus = SliderRow(context, text(R.string.focus_distance), format = ::focusText) { actions.setFocus(it) }
         add(focus)
-        peaking = add(ToggleRow(context, text(R.string.peaking)) { actions.setPeaking(it) })
-        whiteBalance = add(ToggleRow(context, text(R.string.white_balance_lock)) { actions.setWhiteBalanceLocked(it) })
-        sound = add(ToggleRow(context, text(R.string.sound)) { actions.setSound(it) })
-        microphoneTitle = title(R.string.microphone)
-        microphones = Choices(
-            text(R.string.microphone), { it }, { index, _ -> actions.setMicrophone(index) }, add(FlowLayout(context)),
+
+        whiteBalance = Choices(
+            text(R.string.white_balance),
+            {
+                text(
+                    when (it) {
+                        WhiteBalance.AUTO -> R.string.white_balance_auto
+                        WhiteBalance.LOCKED -> R.string.white_balance_locked
+                        WhiteBalance.MANUAL -> R.string.white_balance_manual
+                    },
+                )
+            },
+            { _, it -> actions.setWhiteBalance(it) },
+            FlowLayout(context),
         )
+        add(LabeledRow(context, text(R.string.white_balance), whiteBalance.view))
+        kelvin = SliderRow(
+            context,
+            text(R.string.color_temperature),
+            isoToFraction(DAYLIGHT, kelvinRange),
+            { context.getString(R.string.kelvin_value, fractionToKelvin(it, kelvinRange)) },
+        ) { actions.setKelvin(fractionToKelvin(it, kelvinRange)) }
+        add(kelvin)
 
-        val copy = context.pill(text(R.string.copy_report))
-        copy.setOnClickListener { actions.copyReport() }
-        content.addView(copy, params(WRAP, WRAP, top = dp(12)))
+        guides = Choices(
+            text(R.string.guide),
+            {
+                text(
+                    when (it) {
+                        Guide.NONE -> R.string.guide_none
+                        Guide.GRID -> R.string.guide_grid
+                        Guide.SCREEN_4_3 -> R.string.guide_screen
+                    },
+                )
+            },
+            { _, it -> actions.setGuide(it) },
+            FlowLayout(context),
+        )
+        add(LabeledRow(context, text(R.string.guide), guides.view))
+        peaking = add(ToggleRow(context, text(R.string.peaking)) { actions.setPeaking(it) })
     }
-
-    private fun title(id: Int): TextView = add(context.label(text(id)), top = 10)
 
     private fun focusText(fraction: Float): String = when ((fraction * 100).roundToInt()) {
         0 -> text(R.string.focus_far)
@@ -87,21 +96,31 @@ internal class CameraPage(context: Context, private val actions: UiActions) : Pa
 
     override fun render(state: UiState, enabled: Enabled) {
         isoRange = state.isoRange
-        zoomTitle.shown(state.zooms.size > 1)
-        zooms.view.shown(state.zooms.size > 1)
-        zooms.render(state.zooms, selectedZoom(state)) { enabled.setup }
-        resolutions.render(state.resolutions, state.resolutions.indexOf(state.resolution)) { enabled.setup }
-        rates.render(OutputRate.entries, state.outputRate.ordinal) { enabled.setup && it in state.availableRates }
-        codecs.render(Codec.entries, state.codec.ordinal) { enabled.setup }
         iso.render(isoToFraction(state.iso, state.isoRange))
-        focusModes.render(listOf(false, true), if (state.manualFocus) 1 else 0) { true }
-        focus.render(state.focus, state.manualFocus)
+        iso.enable(enabled.iso)
+        autoIso.enable(enabled.autoIso)
+        // After a tap the lens is held, so neither fits; picking Auto lets it go.
+        focusModes.render(FOCUS_MODES, if (state.manualFocus) 1 else if (state.focusPoint != null) -1 else 0) { true }
+        focus.shown(state.manualFocus)
+        focus.render(state.focus)
+
+        if (state.kelvinRange != kelvinRange) {
+            kelvinRange = state.kelvinRange
+            kelvin.restAt(isoToFraction(DAYLIGHT, kelvinRange))
+        }
+        val modes = if (state.manualWhiteBalance) WhiteBalance.entries else NO_MANUAL
+        whiteBalance.render(modes, modes.indexOf(state.whiteBalance)) { true }
+        kelvin.shown(state.manualWhiteBalance && state.whiteBalance == WhiteBalance.MANUAL)
+        kelvin.render(isoToFraction(state.kelvin, state.kelvinRange))
+
+        guides.render(Guide.entries, state.guide.ordinal) { true }
         peaking.render(state.peaking, true)
-        whiteBalance.render(state.whiteBalanceLocked, true)
-        sound.render(state.sound, enabled.setup)
-        val severalMicrophones = state.microphones.size > 1
-        microphoneTitle.shown(severalMicrophones)
-        microphones.view.shown(severalMicrophones)
-        microphones.render(state.microphones, state.microphone) { enabled.setup && state.sound }
+    }
+
+    private companion object {
+        /** The white that TVs aim for. */
+        const val DAYLIGHT = 6500
+        val FOCUS_MODES = listOf(false, true)
+        val NO_MANUAL = listOf(WhiteBalance.AUTO, WhiteBalance.LOCKED)
     }
 }

@@ -9,6 +9,8 @@ A band shows up when the shutter is open for a different length of time than the
 - **Detect** measures the screen's refresh rate in about 11 seconds. It films with a very short shutter and works the rate out from how the bright stripe moves between frames.
 - **Hold band still** makes each camera frame last a whole number of refreshes and corrects small drifts, so a leftover band stays where it is parked.
 - **Move band** shifts it out of sight. If you keep moving it the same way, the app takes that as a slightly wrong rate and trims it.
+- Over 110 presets for consoles, computers and monitors, with search. Your own screens can be saved with their rate, ISO, white balance and look.
+- Tap the picture to focus, or focus by hand. White balance can be automatic, locked or set in kelvin.
 - Videos have an exact frame rate. Camera frames are repeated or left out where needed, so sound stays in step.
 - **Copy report** copies what the phone's camera can do and what it really did in each recording.
 

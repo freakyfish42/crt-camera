@@ -48,3 +48,20 @@ enum class LookPreset(val label: String, val look: Look) {
 
 /** A refresh rate that is known in advance. */
 data class RefreshPreset(val label: String, val hz: Double)
+
+enum class WhiteBalance { AUTO, LOCKED, MANUAL }
+
+/** Lines drawn over the preview only, to help frame the screen. */
+enum class Guide { NONE, GRID, SCREEN_4_3 }
+
+/** Everything worth keeping for filming one particular screen again. */
+data class SavedSetup(
+    val name: String,
+    val refreshHz: Double,
+    val outputRate: OutputRate,
+    val iso: Int,
+    val whiteBalance: WhiteBalance,
+    val kelvin: Int,
+    val look: Look,
+    val preset: LookPreset?,
+)

@@ -63,7 +63,10 @@ class UiMathTest {
         assertTrue(idle.setup && idle.detect && idle.refresh && idle.shutter)
         val recording = enabledFor(UiState(recording = true))
         assertFalse(recording.setup || recording.detect)
-        assertTrue(recording.refresh && recording.shutter)
+        assertTrue(recording.refresh && recording.shutter && recording.band && recording.iso)
+        assertFalse(recording.rates || recording.autoIso)
+        val free = enabledFor(UiState(sync = false))
+        assertFalse(free.band || free.iso || free.autoIso)
         assertFalse(enabledFor(UiState(busy = true)).shutter)
         val detecting = enabledFor(UiState(detectProgress = 0f))
         assertFalse(detecting.setup || detecting.refresh || detecting.shutter)
@@ -78,6 +81,35 @@ class UiMathTest {
         assertFalse(onlySoundLevelChanged(state, state.copy(soundLevel = null)))
         assertFalse(onlySoundLevelChanged(state, state.copy(soundLevel = 0.2f, mode = CaptureMode.PHOTO)))
         assertFalse(onlySoundLevelChanged(null, state))
+    }
+
+    @Test
+    fun kelvinComesInRoundSteps() {
+        val range = 2500..10000
+        assertEquals(6500, fractionToKelvin(isoToFraction(6500, range), range))
+        assertEquals(2500, fractionToKelvin(0f, range))
+        assertEquals(10000, fractionToKelvin(1f, range))
+        assertEquals(0, fractionToKelvin(0.37f, range) % 50)
+        assertEquals("stays in an odd range", 2010, fractionToKelvin(0f, 2010..8000))
+    }
+
+    @Test
+    fun levelFollowsGravity() {
+        assertEquals(0f, clockwiseTurn(0f, 9.8f)!!, 0.01f)
+        // With the left edge up, gravity pushes back along the left.
+        assertEquals(90f, clockwiseTurn(-9.8f, 0f)!!, 0.01f)
+        assertEquals(-90f, clockwiseTurn(9.8f, 0f)!!, 0.01f)
+        assertEquals(null, clockwiseTurn(0.5f, 1f))
+        assertEquals(2.5f, tilt(-87.5f, 270), 0.01f)
+        assertEquals(-3f, tilt(87f, 90), 0.01f)
+        assertEquals(-1f, tilt(179f, 180), 0.01f)
+        assertEquals(1f, tilt(-179f, 180), 0.01f)
+    }
+
+    @Test
+    fun noFocusByTouchWhileMeasuring() {
+        assertTrue(enabledFor(UiState(recording = true)).touchFocus)
+        assertFalse(enabledFor(UiState(detectProgress = 0.5f)).touchFocus)
     }
 
     @Test

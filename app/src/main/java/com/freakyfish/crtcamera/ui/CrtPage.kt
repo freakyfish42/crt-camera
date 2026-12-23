@@ -9,6 +9,7 @@ import android.widget.LinearLayout
 import android.widget.ProgressBar
 import com.freakyfish.crtcamera.R
 import com.freakyfish.crtcamera.RefreshPreset
+import kotlin.math.abs
 import kotlin.math.roundToInt
 
 internal class CrtPage(
@@ -21,7 +22,7 @@ internal class CrtPage(
     private val measuring = context.row()
     private val measuringLabel = context.label(sp = 14f, color = Palette.TEXT)
     private val progress = ProgressBar(context, null, android.R.attr.progressBarStyleHorizontal)
-    private val readout = context.label(sp = 28f, color = Palette.ACCENT)
+    private val readout = context.label(sp = 24f, color = Palette.ACCENT)
     private val sync = ToggleRow(context, text(R.string.sync)) { actions.setSync(it) }
     private val steps = ArrayList<View>()
     private val presets = Choices<RefreshPreset>(
@@ -35,17 +36,17 @@ internal class CrtPage(
 
     init {
         detect.setOnClickListener { actions.detect() }
-        add(detect, top = 4)
+        add(detect)
         buildMeasuring()
 
         val head = context.row()
         readout.maxLines = 1
         readout.gravity = Gravity.CENTER_VERTICAL
-        readout.setAutoSizeTextTypeUniformWithConfiguration(16, 28, 1, TypedValue.COMPLEX_UNIT_SP)
+        readout.setAutoSizeTextTypeUniformWithConfiguration(14, 24, 1, TypedValue.COMPLEX_UNIT_SP)
         head.addView(readout, params(0, dp(48), 1f))
         head.addView(sync, params(WRAP, WRAP))
         sync.switchPadding = dp(10)
-        add(head, top = 8)
+        add(head)
         buildSteps()
 
         more.setOnClickListener { onMorePresets() }
@@ -53,19 +54,18 @@ internal class CrtPage(
         val shortcuts = context.row()
         shortcuts.addView(more)
         shortcuts.addView(presets.view)
-        add(sideScroller(shortcuts), top = 4)
+        add(sideScroller(shortcuts))
 
-        add(bandHold)
         val bandRow = context.row()
-        bandRow.addView(band, params(0, dp(112), 1f))
+        bandRow.addView(band, params(0, dp(96), 1f))
         val arrows = context.column()
-        arrows.addView(bandUp, params(dp(56), dp(56)))
-        arrows.addView(bandDown, params(dp(56), dp(56)))
+        arrows.addView(bandUp, params(dp(56), dp(48)))
+        arrows.addView(bandDown, params(dp(56), dp(48)))
         bandRow.addView(arrows)
-        add(bandRow)
-        add(context.label(text(R.string.band_hint)), top = 4)
+        add(bandRow, top = 8)
         repeatWhileHeld(bandUp) { actions.moveBand(-BAND_STEP) }
         repeatWhileHeld(bandDown) { actions.moveBand(BAND_STEP) }
+        add(bandHold)
     }
 
     private fun buildMeasuring() {
@@ -80,7 +80,7 @@ internal class CrtPage(
         measuring.addView(cancel)
         measuring.minimumHeight = dp(52)
         measuring.visibility = GONE
-        add(measuring, top = 4)
+        add(measuring)
     }
 
     private fun buildSteps() {
@@ -103,7 +103,7 @@ internal class CrtPage(
             val space = if (row.childCount == 0) 0 else dp(6)
             row.addView(button, LinearLayout.LayoutParams(0, WRAP, 1f).apply { marginStart = space })
         }
-        add(row, top = 4)
+        add(row)
     }
 
     override fun render(state: UiState, enabled: Enabled) {
@@ -120,15 +120,14 @@ internal class CrtPage(
         readout.show(context.getString(R.string.hz_value, formatHz(state.refreshHz, 3)))
         steps.forEach { it.enable(enabled.refresh) }
         val chosen = RefreshPresets.quick.indexOfFirst { sameRefresh(it.hz, state.refreshHz) }
-        presets.render(RefreshPresets.quick, chosen) { enabled.refresh }
-        more.enable(enabled.refresh)
-        sync.render(state.sync, enabled.refresh)
+        // While recording only a fine correction is possible.
+        presets.render(RefreshPresets.quick, chosen) { enabled.rates || enabled.refresh && abs(it.hz - state.refreshHz) <= 1 }
+        more.enable(enabled.rates)
+        sync.render(state.sync, enabled.rates)
 
-        // Without sync the shutter is automatic and there is no band to park.
-        val parked = state.sync && enabled.refresh
-        bandHold.render(state.bandHold, parked)
-        band.render(state.bandPosition, parked)
-        bandUp.enable(parked)
-        bandDown.enable(parked)
+        bandHold.render(state.bandHold, enabled.band)
+        band.render(state.bandPosition, enabled.band)
+        bandUp.enable(enabled.band)
+        bandDown.enable(enabled.band)
     }
 }

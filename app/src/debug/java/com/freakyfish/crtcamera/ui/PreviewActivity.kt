@@ -1,6 +1,7 @@
 package com.freakyfish.crtcamera.ui
 
 import android.app.Activity
+import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
@@ -10,10 +11,13 @@ import android.os.Handler
 import android.os.Looper
 import android.view.TextureView
 import com.freakyfish.crtcamera.CaptureMode
+import com.freakyfish.crtcamera.Guide
 import com.freakyfish.crtcamera.Look
 import com.freakyfish.crtcamera.LookPreset
 import com.freakyfish.crtcamera.OutputRate
 import com.freakyfish.crtcamera.Resolution
+import com.freakyfish.crtcamera.SavedSetup
+import com.freakyfish.crtcamera.WhiteBalance
 import com.freakyfish.crtcamera.video.Codec
 import kotlin.math.abs
 import kotlin.math.sin
@@ -24,8 +28,9 @@ import kotlin.math.sin
  *     adb shell am start -S -n com.freakyfish.crtcamera/.ui.PreviewActivity \
  *         --ei tab 1 --ei rotation 270 --es state recording
  *
- * tab: 0 CRT, 1 Camera, 2 Look, -1 closed. rotation: 0, 90, 180, 270.
- * state: idle, detecting, recording, blocked. --ez presets true opens the list of refresh rates.
+ * tab: 0 CRT, 1 Camera, 2 Look, 3 Video, -1 closed. rotation: 0, 90, 180, 270.
+ * state: idle, detecting, detected, failed, recording, blocked. guide: NONE, GRID, SCREEN_4_3.
+ * --ez presets true opens the list of refresh rates.
  * --ez still true stops the moving sound level, for tools that wait until the screen is idle.
  */
 class PreviewActivity : Activity(), UiActions {
@@ -37,7 +42,7 @@ class PreviewActivity : Activity(), UiActions {
         availableRates = OutputRate.entries.toSet() - OutputRate.FPS_60,
         zooms = listOf(0.5f, 1f, 5f),
         microphones = listOf("Phone", "USB microphone"),
-        status = "Shutter 20.000 ms, exact",
+        status = "In sync, 20.000 ms at 25.00 fps",
         bandPosition = 0.3f,
         soundLevel = 0.5f,
     )
@@ -49,13 +54,16 @@ class PreviewActivity : Activity(), UiActions {
         screen.preview.surfaceTextureListener = testPicture
         setContentView(screen)
         screen.setDeviceRotation(intent.getIntExtra("rotation", 0))
-        val tab = intent.getIntExtra("tab", 0)
+        val tab = intent.getIntExtra("tab", -1)
         screen.openTab(if (tab < 0) null else tab)
+        update { copy(lastCapture = testThumbnail()) }
+        intent.getStringExtra("guide")?.let { setGuide(Guide.valueOf(it)) }
         when (intent.getStringExtra("state")) {
             "detecting" -> detect()
+            "detected" -> screen.showDetected(50.012)
+            "failed" -> screen.showDetected(null)
             "recording" -> update { copy(recording = true, recordedSeconds = 83, warning = true, status = "Phone is warm. Recording may stop soon.") }
             "blocked" -> update { copy(blocker = Blocker("CRT Camera needs the camera to show and film your screen.", "Allow camera")) }
-            else -> update { this }
         }
         if (intent.getBooleanExtra("presets", false)) screen.openRefreshList()
         if (!intent.getBooleanExtra("still", false)) handler.post(tick)
@@ -74,8 +82,8 @@ class PreviewActivity : Activity(), UiActions {
     private val tick = object : Runnable {
         override fun run() {
             ticks++
+            val progress = state.detectProgress?.plus(0.01f)
             update {
-                val progress = detectProgress?.plus(0.01f)
                 copy(
                     soundLevel = if (sound) abs(sin(ticks / 5f)) else null,
                     recordedSeconds = if (recording && ticks % 10 == 0) recordedSeconds + 1 else recordedSeconds,
@@ -83,14 +91,15 @@ class PreviewActivity : Activity(), UiActions {
                     refreshHz = if (progress != null && progress >= 1f) 50.012 else refreshHz,
                 )
             }
+            if (progress != null && progress >= 1f) screen.showDetected(state.refreshHz)
             handler.postDelayed(this, 100)
         }
     }
 
-    override fun detect() = update { copy(detectProgress = 0.35f, status = "Measuring. Hold the phone still.") }
+    override fun detect() = update { copy(detectProgress = 0.35f) }
     override fun cancelDetect() = update { copy(detectProgress = null) }
     override fun setRefresh(hz: Double) =
-        update { copy(refreshHz = hz, status = "Shutter ${formatHz(1000 / hz, 3)} ms, exact") }
+        update { copy(refreshHz = hz, status = "In sync, ${formatHz(1000 / hz, 3)} ms at 25.00 fps") }
     override fun setSync(on: Boolean) = update { copy(sync = on) }
     override fun moveBand(delta: Float) = update { copy(bandPosition = (bandPosition + delta).mod(1f)) }
     override fun setBandHold(on: Boolean) = update { copy(bandHold = on) }
@@ -104,7 +113,30 @@ class PreviewActivity : Activity(), UiActions {
     override fun setManualFocus(on: Boolean) = update { copy(manualFocus = on) }
     override fun setFocus(focus: Float) = update { copy(focus = focus) }
     override fun setPeaking(on: Boolean) = update { copy(peaking = on) }
-    override fun setWhiteBalanceLocked(on: Boolean) = update { copy(whiteBalanceLocked = on) }
+    override fun setWhiteBalance(mode: WhiteBalance) = update { copy(whiteBalance = mode) }
+    override fun setKelvin(kelvin: Int) = update { copy(kelvin = kelvin) }
+
+    /** Finds focus after a moment, but not in the outer fifth of the picture. */
+    override fun focusAt(x: Float, y: Float) {
+        val sharp = abs(y - 0.5f) < 0.3f
+        update { copy(focusPoint = FocusPoint(x, y, FocusState.SEARCHING)) }
+        handler.postDelayed(
+            { update { copy(focusPoint = FocusPoint(x, y, if (sharp) FocusState.FOCUSED else FocusState.FAILED)) } }, 600,
+        )
+    }
+
+    override fun setGuide(guide: Guide) = update { copy(guide = guide) }
+    override fun saveSetup(name: String) = update {
+        copy(setups = setups.filter { it.name != name } + SavedSetup(name, refreshHz, outputRate, iso, whiteBalance, kelvin, look, preset))
+    }
+    override fun useSetup(setup: SavedSetup) = update {
+        copy(
+            refreshHz = setup.refreshHz, outputRate = setup.outputRate, iso = setup.iso, whiteBalance = setup.whiteBalance,
+            kelvin = setup.kelvin, look = setup.look, preset = setup.preset,
+        )
+    }
+    override fun deleteSetup(setup: SavedSetup) = update { copy(setups = setups - setup) }
+    override fun openLastCapture() = screen.showMessage("Opens the last video or photo")
     override fun setSound(on: Boolean) = update { copy(sound = on, soundLevel = if (on) 0f else null) }
     override fun setMicrophone(index: Int) = update { copy(microphone = index) }
     override fun setLook(look: Look, preset: LookPreset?) = update { copy(look = look, preset = preset) }
@@ -129,6 +161,9 @@ class PreviewActivity : Activity(), UiActions {
         override fun onSurfaceTextureDestroyed(surface: SurfaceTexture) = true
         override fun onSurfaceTextureUpdated(surface: SurfaceTexture) = Unit
     }
+
+    private fun testThumbnail(): Bitmap =
+        Bitmap.createBitmap(90, 160, Bitmap.Config.ARGB_8888).also { draw(Canvas(it), 90f, 160f) }
 
     private fun draw(canvas: Canvas, width: Float, height: Float) {
         val paint = Paint()

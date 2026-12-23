@@ -7,9 +7,11 @@ import android.hardware.camera2.CameraCaptureSession
 import android.hardware.camera2.CameraDevice
 import android.hardware.camera2.CameraManager
 import android.hardware.camera2.CameraMetadata
+import android.hardware.camera2.CaptureFailure
 import android.hardware.camera2.CaptureRequest
 import android.hardware.camera2.CaptureResult
 import android.hardware.camera2.TotalCaptureResult
+import android.hardware.camera2.params.MeteringRectangle
 import android.hardware.camera2.params.OutputConfiguration
 import android.hardware.camera2.params.SessionConfiguration
 import android.media.Image
@@ -24,6 +26,7 @@ import com.freakyfish.crtcamera.sync.Detection
 import com.freakyfish.crtcamera.sync.FramePlan
 import com.freakyfish.crtcamera.sync.FramePlanner
 import com.freakyfish.crtcamera.sync.RefreshDetector
+import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlin.math.roundToLong
@@ -37,7 +40,8 @@ data class CameraSettings(
     val manualFocus: Boolean = false,
     /** 0 is far away, 1 is as near as the lens goes. */
     val focus: Float = 0f,
-    val whiteBalanceLocked: Boolean = false,
+    val whiteBalance: WhiteBalance = WhiteBalance.AUTO,
+    val kelvin: Int = 6500,
 )
 
 /** What the camera did with the current settings. */
@@ -53,6 +57,7 @@ class CameraFigures(
     val iso: Int?,
     val corrections: Int,
     val bandError: Double,
+    val whiteBalanceGains: String?,
 )
 
 /**
@@ -73,6 +78,8 @@ class CameraController(
         fun onIsoMetered(iso: Int?)
         /** Where the automatic focus stands, 0..1, when switching to manual focus. */
         fun onFocusTaken(focus: Float)
+        /** [number] is the one given to [focusAt]. */
+        fun onTapFocus(number: Int, sharp: Boolean)
         fun onDetectProgress(progress: Float)
         /**
          * [detection] is null when there was nothing to measure or when measuring was cancelled.
@@ -127,6 +134,18 @@ class CameraController(
     private var skewNs: Long? = null
     private var reportedIso: Int? = null
     private var lastFocus: Float? = null
+    private var gains: String? = null
+
+    /** Where a tap asked to focus. The lens then stays there until a zoom step or a focus mode change. */
+    private var tapArea: MeteringRectangle? = null
+    private var tapTrigger: CaptureRequest? = null
+    /** Counts the frames since the focus search began; null when none is going on. */
+    private var tapFrames: Int? = null
+    private var tapNumber = 0
+
+    /** Locking the automatic white balance before it has measured anything would keep a random color. */
+    private var whiteMeasured = false
+    private var whiteFrames = 0
     private var lastFiguresNs = 0L
 
     /** Opens the camera, or moves it over to a new [surface] or size. */
@@ -152,12 +171,77 @@ class CameraController(
 
     fun apply(new: CameraSettings) = onCamera {
         val old = settings
+        if (new.manualFocus || new.zoom != old.zoom) endTapFocus()
         settings = if (new.manualFocus && !old.manualFocus) {
             new.copy(focus = lastFocus ?: new.focus).also { listener.onFocusTaken(it.focus) }
         } else {
             new
         }
         replan()
+    }
+
+    /** [x] and [y] are parts of the upright preview's width and height. [number] tells one tap from the next. */
+    fun focusAt(x: Float, y: Float, number: Int) = onCamera {
+        val area = info.focusArea(x, y)
+        if (area == null || settings.manualFocus || detector != null || session == null) {
+            listener.onTapFocus(number, false)
+            return@onCamera
+        }
+        tapArea = area
+        tapNumber = number
+        tapTrigger = null
+        tapFrames = 0
+        sendRepeating(countAfresh = false)
+        send { camera, current ->
+            val request = buildRequest(camera).apply {
+                set(CaptureRequest.CONTROL_AF_TRIGGER, CameraMetadata.CONTROL_AF_TRIGGER_START)
+            }.build()
+            tapTrigger = request
+            current.capture(request, captureCallback, handler)
+        }
+    }
+
+    /** Back to focusing by itself. */
+    fun autoFocus() = onCamera {
+        if (tapArea == null) return@onCamera
+        endTapFocus()
+        if (detector == null) sendRepeating(countAfresh = false)
+    }
+
+    private fun endTapFocus() {
+        if (tapFrames != null) listener.onTapFocus(tapNumber, false)
+        tapArea = null
+        tapTrigger = null
+        tapFrames = null
+    }
+
+    private fun followTapFocus(request: CaptureRequest, result: TotalCaptureResult) {
+        val frames = tapFrames ?: return
+        // Up to and including the frame that starts the search, the state can still be that of an earlier one.
+        val started = tapTrigger == null
+        if (request === tapTrigger) tapTrigger = null
+        val state = result[CaptureResult.CONTROL_AF_STATE]
+        val sharp = started && state == CameraMetadata.CONTROL_AF_STATE_FOCUSED_LOCKED
+        val done = sharp || started && state == CameraMetadata.CONTROL_AF_STATE_NOT_FOCUSED_LOCKED
+        if (!done && frames < TAP_FOCUS_MAX_FRAMES) {
+            tapFrames = frames + 1
+            return
+        }
+        tapFrames = null
+        listener.onTapFocus(tapNumber, sharp)
+    }
+
+    private fun followWhiteBalance(request: CaptureRequest, result: TotalCaptureResult) {
+        if (whiteMeasured || request[CaptureRequest.CONTROL_AWB_MODE] != CameraMetadata.CONTROL_AWB_MODE_AUTO) return
+        val state = result[CaptureResult.CONTROL_AWB_STATE]
+        if (state != CameraMetadata.CONTROL_AWB_STATE_CONVERGED && ++whiteFrames < WHITE_MAX_FRAMES) return
+        whiteMeasured = true
+        if (settings.whiteBalance == WhiteBalance.LOCKED) sendRepeating(countAfresh = false)
+    }
+
+    private fun forgetWhiteBalance() {
+        whiteMeasured = false
+        whiteFrames = 0
     }
 
     fun setRefresh(hz: Double) = onCamera {
@@ -198,6 +282,13 @@ class CameraController(
             return@onCamera
         }
         startMetering(thenDetect = false)
+    }
+
+    /** Keeps the ISO as it is. [Listener.onIsoMetered] still answers, unless metering was over already. */
+    fun cancelMetering() = onCamera {
+        if (phase != Phase.METERING || detector != null) return@onCamera
+        endMeasuring(cancelled = true)
+        sendOrRestart(countAfresh = true)
     }
 
     fun detect() = onCamera {
@@ -303,6 +394,9 @@ class CameraController(
     private fun closeDevice() {
         session = null
         looseFrame = null
+        // The lens and the colors start anew the next time.
+        endTapFocus()
+        forgetWhiteBalance()
         device?.close()
         device = null
         reader?.close()
@@ -424,8 +518,13 @@ class CameraController(
                     set(CaptureRequest.CONTROL_AE_MODE, CameraMetadata.CONTROL_AE_MODE_ON)
                 else -> setShutter(plan.exposureNs, plan.frameDurationNs, s.iso)
             }
-            if (info.canLockWhiteBalance) {
-                set(CaptureRequest.CONTROL_AWB_LOCK, s.whiteBalanceLocked || phase == Phase.DETECTING)
+            val manual = info.manualWhiteBalance
+            if (s.whiteBalance == WhiteBalance.MANUAL && manual != null) {
+                manual.apply(this, s.kelvin)
+                forgetWhiteBalance()
+            } else if (info.canLockWhiteBalance) {
+                val hold = s.whiteBalance == WhiteBalance.LOCKED || phase == Phase.DETECTING
+                set(CaptureRequest.CONTROL_AWB_LOCK, hold && whiteMeasured)
             }
             val fixedFocus = when {
                 s.manualFocus -> s.focus * info.nearestFocus
@@ -435,6 +534,9 @@ class CameraController(
             if (fixedFocus != null && info.nearestFocus > 0) {
                 set(CaptureRequest.CONTROL_AF_MODE, CameraMetadata.CONTROL_AF_MODE_OFF)
                 set(CaptureRequest.LENS_FOCUS_DISTANCE, fixedFocus)
+            } else if (tapArea != null) {
+                set(CaptureRequest.CONTROL_AF_MODE, CameraMetadata.CONTROL_AF_MODE_AUTO)
+                set(CaptureRequest.CONTROL_AF_REGIONS, arrayOf(tapArea))
             } else if (info.hasAfMode(CameraMetadata.CONTROL_AF_MODE_CONTINUOUS_VIDEO)) {
                 set(CaptureRequest.CONTROL_AF_MODE, CameraMetadata.CONTROL_AF_MODE_CONTINUOUS_VIDEO)
             }
@@ -469,6 +571,8 @@ class CameraController(
                 looseFrame = null
                 sendLooseMove()
             }
+            followTapFocus(request, result)
+            followWhiteBalance(request, result)
             // Frames already on their way still belong to the previous settings.
             if (request.tag != run) return
             if (info.nearestFocus > 0) {
@@ -480,6 +584,11 @@ class CameraController(
                 Phase.NORMAL -> readFrame(result)
             }
         }
+
+        override fun onCaptureFailed(session: CameraCaptureSession, request: CaptureRequest, failure: CaptureFailure) {
+            if (request === looseFrame) looseFrame = null
+            // Without the frame that starts it, the search never ends; followTapFocus then gives up.
+        }
     }
 
     private fun readFrame(result: TotalCaptureResult) {
@@ -487,6 +596,7 @@ class CameraController(
         stats.add(result[CaptureResult.SENSOR_EXPOSURE_TIME] ?: 0, timestamp)
         skewNs = result[CaptureResult.SENSOR_ROLLING_SHUTTER_SKEW]
         reportedIso = result[CaptureResult.SENSOR_SENSITIVITY]
+        gains = result[CaptureResult.COLOR_CORRECTION_GAINS]?.let { "%.2f %.2f %.2f".format(Locale.US, it.red, it.greenEven, it.blue) }
         if (settings.sync) {
             hold.onFrame(timestamp, plan)
             val correction = hold.nextCorrectionNs(plan)
@@ -510,6 +620,7 @@ class CameraController(
         iso = reportedIso,
         corrections = corrections,
         bandError = hold.phaseError,
+        whiteBalanceGains = gains,
     )
 
     // region Metering and measuring
@@ -609,6 +720,8 @@ class CameraController(
         private const val METER_MIN_FRAMES = 15
         private const val METER_MAX_FRAMES = 45
         private const val METER_READINGS = 11
+        private const val TAP_FOCUS_MAX_FRAMES = 90
+        private const val WHITE_MAX_FRAMES = 60
         private const val ROW_GROUPS = 90
         private const val COLUMN_STEP = 4
 

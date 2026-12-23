@@ -6,6 +6,7 @@ import android.graphics.SurfaceTexture
 import android.hardware.camera2.CameraCharacteristics
 import android.hardware.camera2.CameraManager
 import android.hardware.camera2.CameraMetadata
+import android.hardware.camera2.params.MeteringRectangle
 import android.util.Range
 import android.util.Size
 
@@ -34,6 +35,10 @@ class CameraInfo private constructor(val id: String, characteristics: CameraChar
 
     /** In diopters; 0 when the lens can't be focused by hand. */
     val nearestFocus: Float = characteristics[CameraCharacteristics.LENS_INFO_MINIMUM_FOCUS_DISTANCE] ?: 0f
+    /** Null when the phone can't do it, and before the camera permission, as Android hides the calibration then. */
+    val manualWhiteBalance: ManualWhiteBalance? = ManualWhiteBalance.of(characteristics)
+    private val activeArea = characteristics[CameraCharacteristics.SENSOR_INFO_ACTIVE_ARRAY_SIZE]
+    private val focusAreas: Int = characteristics[CameraCharacteristics.CONTROL_MAX_REGIONS_AF] ?: 0
     val canLockWhiteBalance: Boolean = characteristics[CameraCharacteristics.CONTROL_AWB_LOCK_AVAILABLE] == true
     private val afModes: Set<Int> =
         characteristics[CameraCharacteristics.CONTROL_AF_AVAILABLE_MODES]?.toSet().orEmpty()
@@ -75,6 +80,14 @@ class CameraInfo private constructor(val id: String, characteristics: CameraChar
 
     fun rates(resolution: Resolution): Set<OutputRate> =
         OutputRate.entries.filter { it.fps <= maxFps(resolution) + 0.5 }.toSet()
+
+    /** The sensor area to focus on for a tap on the upright preview, or null when that isn't possible. */
+    fun focusArea(x: Float, y: Float): MeteringRectangle? {
+        val area = activeArea ?: return null
+        if (focusAreas < 1 || !hasAfMode(CameraMetadata.CONTROL_AF_MODE_AUTO)) return null
+        val box = focusBox(x, y, sensorOrientation, area.width(), area.height())
+        return MeteringRectangle(box.left, box.top, box.width, box.height, MeteringRectangle.METERING_WEIGHT_MAX)
+    }
 
     fun hasAfMode(mode: Int) = mode in afModes
 
