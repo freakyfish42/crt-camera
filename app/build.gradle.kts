@@ -11,8 +11,8 @@ android {
         applicationId = "com.freakyfish.crtcamera"
         minSdk = 30
         targetSdk = 36
-        versionCode = 1
-        versionName = "0.1-sync-test"
+        versionCode = 2
+        versionName = "0.2"
     }
 
     // A fixed debug key, so that every build installs over the previous one.
@@ -22,15 +22,16 @@ android {
         }
     }
 
+    buildTypes {
+        release {
+            // For personal use: runs faster than a debug build and installs over it.
+            signingConfig = signingConfigs.getByName("debug")
+        }
+    }
+
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
-    }
-    buildFeatures {
-        viewBinding = true
-    }
-    testOptions {
-        unitTests.isIncludeAndroidResources = true
     }
 }
 
@@ -42,5 +43,4 @@ kotlin {
 
 dependencies {
     testImplementation("junit:junit:4.13.2")
-    testImplementation("org.robolectric:robolectric:4.16")
 }

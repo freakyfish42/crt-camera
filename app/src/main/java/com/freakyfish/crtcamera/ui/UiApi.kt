@@ -1,0 +1,84 @@
+package com.freakyfish.crtcamera.ui
+
+import com.freakyfish.crtcamera.CaptureMode
+import com.freakyfish.crtcamera.Look
+import com.freakyfish.crtcamera.LookPreset
+import com.freakyfish.crtcamera.OutputRate
+import com.freakyfish.crtcamera.Resolution
+import com.freakyfish.crtcamera.video.Codec
+
+/** Everything the screen shows. The screen holds no camera state of its own. */
+data class UiState(
+    val refreshHz: Double = 50.0,
+    val sync: Boolean = true,
+    /** Null when not measuring, else 0..1. */
+    val detectProgress: Float? = null,
+    /** Where the person has parked the band, 0..1 of a screen height. */
+    val bandPosition: Float = 0f,
+    val bandHold: Boolean = true,
+    val outputRate: OutputRate = OutputRate.FPS_30,
+    /** Rates this camera and resolution can reach; others are shown disabled. */
+    val availableRates: Set<OutputRate> = OutputRate.entries.toSet(),
+    val resolution: Resolution = Resolution.HD,
+    val resolutions: List<Resolution> = listOf(Resolution.HD),
+    val codec: Codec = Codec.HEVC,
+    val mode: CaptureMode = CaptureMode.VIDEO,
+    val iso: Int = 200,
+    val isoRange: IntRange = 100..1600,
+    /** Zoom steps such as 0.5, 1 and 5. */
+    val zooms: List<Float> = listOf(1f),
+    val zoom: Float = 1f,
+    val manualFocus: Boolean = false,
+    /** 0 is far away, 1 is as near as the lens goes. */
+    val focus: Float = 0f,
+    val peaking: Boolean = false,
+    val whiteBalanceLocked: Boolean = false,
+    val sound: Boolean = true,
+    val microphones: List<String> = listOf("Phone"),
+    val microphone: Int = 0,
+    /** 0..1 loudness, or null when sound is off. */
+    val soundLevel: Float? = null,
+    val look: Look = Look(),
+    val preset: LookPreset? = LookPreset.NATURAL,
+    val recording: Boolean = false,
+    /** True while a video is being closed or a photo saved; the shutter button is disabled. */
+    val busy: Boolean = false,
+    val recordedSeconds: Int = 0,
+    /** One line on what the camera really does, e.g. "Shutter 16.683 ms, exact". */
+    val status: String = "",
+    /** True when [status] is a warning. */
+    val warning: Boolean = false,
+    /** Set when the camera can't run; covers the preview with this text and a button. */
+    val blocker: Blocker? = null,
+)
+
+data class Blocker(val message: String, val button: String?)
+
+interface UiActions {
+    fun detect()
+    fun cancelDetect()
+    fun setRefresh(hz: Double)
+    fun setSync(on: Boolean)
+    /** Moves the leftover band by a part of the screen height; positive is down. Called while dragging. */
+    fun moveBand(delta: Float)
+    fun setBandHold(on: Boolean)
+    fun setOutputRate(rate: OutputRate)
+    fun setResolution(resolution: Resolution)
+    fun setCodec(codec: Codec)
+    fun setMode(mode: CaptureMode)
+    fun setIso(iso: Int)
+    fun autoIso()
+    fun setZoom(zoom: Float)
+    fun setManualFocus(on: Boolean)
+    fun setFocus(focus: Float)
+    fun setPeaking(on: Boolean)
+    fun setWhiteBalanceLocked(on: Boolean)
+    fun setSound(on: Boolean)
+    fun setMicrophone(index: Int)
+    /** [preset] is null when the person moved a slider. */
+    fun setLook(look: Look, preset: LookPreset?)
+    /** Starts or stops a video, or takes a photo, depending on the mode. */
+    fun shutter()
+    fun copyReport()
+    fun blockerButton()
+}

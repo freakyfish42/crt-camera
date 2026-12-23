@@ -1,0 +1,78 @@
+<resources>
+    <string name="hz_value">%1$s Hz</string>
+    <string name="percent">%1$d%%</string>
+    <string name="choice">%1$s: %2$s</string>
+    <string name="back">Back</string>
+    <string name="cancel">Cancel</string>
+
+    <string name="shutter_video">Start recording</string>
+    <string name="shutter_stop">Stop recording</string>
+    <string name="shutter_photo">Take photo</string>
+    <string name="mode_video">Video</string>
+    <string name="mode_photo">Photo</string>
+    <string name="controls_show">Show controls</string>
+    <string name="controls_hide">Hide controls</string>
+    <string name="zoom">Zoom</string>
+    <string name="sound_level">Sound level</string>
+    <string name="recording_time">Recorded %1$s</string>
+    <string name="sync_is_off">Sync off</string>
+
+    <string name="tab_crt">CRT</string>
+    <string name="tab_camera">Camera</string>
+    <string name="tab_look">Look</string>
+
+    <string name="detect">Detect refresh rate</string>
+    <string name="measuring">Measuring… %1$d%%</string>
+    <string name="refresh_rate">Refresh rate</string>
+    <string name="refresh_step">Refresh rate %1$s</string>
+    <string name="more_presets">List…</string>
+    <string name="sync">Sync</string>
+    <string name="band_hold">Hold band still</string>
+    <string name="band_hint">If a thin band is left, drag it to where it shows least.</string>
+    <string name="band_move">Move band</string>
+    <string name="band_position">%1$d%% from the top</string>
+    <string name="band_up">Move band up</string>
+    <string name="band_down">Move band down</string>
+
+    <string name="presets_title">Known refresh rates</string>
+    <string name="group">Show</string>
+    <string name="group_all">All</string>
+    <string name="group_tv">TV</string>
+    <string name="group_consoles">Consoles</string>
+    <string name="group_computers">Computers</string>
+    <string name="group_pc">PC monitors</string>
+    <string name="group_arcade">Arcade</string>
+
+    <string name="resolution">Resolution</string>
+    <string name="output_rate">Video frame rate</string>
+    <string name="codec">Video format</string>
+    <string name="iso_title">ISO</string>
+    <string name="iso_auto">Auto</string>
+    <string name="iso_auto_description">Set ISO automatically</string>
+    <string name="focus">Focus</string>
+    <string name="focus_auto">Auto</string>
+    <string name="focus_manual">Manual</string>
+    <string name="focus_distance">Distance</string>
+    <string name="focus_far">Far</string>
+    <string name="focus_near">Near</string>
+    <string name="peaking">Highlight sharp edges</string>
+    <string name="white_balance_lock">Lock white balance</string>
+    <string name="sound">Record sound</string>
+    <string name="microphone">Microphone</string>
+
+    <string name="look_preset">Look</string>
+    <string name="look_moire">Moiré filter</string>
+    <string name="look_soften">Soften</string>
+    <string name="look_brightness">Brightness</string>
+    <string name="look_contrast">Contrast</string>
+    <string name="look_saturation">Saturation</string>
+    <string name="look_warmth">Warmth</string>
+    <string name="look_tint">Tint</string>
+    <string name="look_sharpness">Sharpness</string>
+    <string name="look_fade">Fade</string>
+    <string name="look_phosphor">Phosphor color</string>
+    <string name="phosphor_off">Off</string>
+    <string name="phosphor_green">Green</string>
+    <string name="phosphor_amber">Amber</string>
+    <string name="look_reset">Reset all</string>
+</resources>

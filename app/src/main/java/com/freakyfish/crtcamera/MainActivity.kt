@@ -1,318 +1,545 @@
 package com.freakyfish.crtcamera
 
 import android.Manifest
+import android.annotation.SuppressLint
 import android.app.Activity
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Intent
+import android.content.SharedPreferences
 import android.content.pm.PackageManager
 import android.graphics.SurfaceTexture
-import android.hardware.camera2.CaptureResult
+import android.media.AudioDeviceInfo
+import android.media.AudioManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.SystemClock
 import android.provider.Settings
 import android.view.OrientationEventListener
+import android.view.Surface
 import android.view.TextureView
-import android.view.View
-import android.view.WindowInsets
 import android.view.WindowManager
-import android.widget.SeekBar
-import android.widget.Toast
-import com.freakyfish.crtcamera.databinding.ActivityMainBinding
+import com.freakyfish.crtcamera.sync.Detection
+import com.freakyfish.crtcamera.sync.FrameConformer
+import com.freakyfish.crtcamera.sync.RefreshDetector
+import com.freakyfish.crtcamera.ui.Blocker
+import com.freakyfish.crtcamera.ui.CameraScreen
+import com.freakyfish.crtcamera.ui.UiActions
+import com.freakyfish.crtcamera.ui.UiState
+import com.freakyfish.crtcamera.video.Codec
+import com.freakyfish.crtcamera.video.FrameTiming
+import com.freakyfish.crtcamera.video.RecordConfig
+import com.freakyfish.crtcamera.video.RecordResult
+import com.freakyfish.crtcamera.video.VideoPipeline
 import java.util.Locale
-import kotlin.math.exp
-import kotlin.math.ln
-import kotlin.math.roundToInt
+import kotlin.math.abs
+import kotlin.math.floor
 
-class MainActivity : Activity() {
-    private lateinit var views: ActivityMainBinding
-    private lateinit var camera: CameraController
+/** Connects the screen, the camera and the video pipeline. Everything here runs on the main thread. */
+class MainActivity : Activity(), UiActions {
+    private lateinit var screen: CameraScreen
+    private lateinit var pipeline: VideoPipeline
     private lateinit var orientation: OrientationEventListener
+    private lateinit var saved: SharedPreferences
+    private var info: CameraInfo? = null
+    private var camera: CameraController? = null
 
-    // Kept in hundredths of a hertz so that repeated small steps never drift.
-    private var refreshCentiHz = 5000
-    private var settings = CameraSettings()
-    private var stats = FrameStats()
-    private var lastSkewNs: Long? = null
-    private var lastFrameDurationNs: Long? = null
-    private var lastIso: Int? = null
-    private var lastReadoutMs = 0L
-    private var isRecording = false
+    private var state = UiState()
+    private var microphones = emptyList<AudioDeviceInfo>()
     private var deviceDegrees = 0
     private var resumed = false
     private var askedForPermission = false
+    private var needsMetering = true
+    private var metering = false
+    private var recordingSinceMs = 0L
+    private var figures: CameraFigures? = null
+    private var lastDetection = "not measured"
     private val finishedTests = mutableListOf<String>()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        views = ActivityMainBinding.inflate(layoutInflater)
-        setContentView(views.root)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-        views.root.setOnApplyWindowInsetsListener { view, insets ->
-            val bars = insets.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout())
-            view.setPadding(bars.left, bars.top, bars.right, bars.bottom)
-            insets
-        }
+        window.setDecorFitsSystemWindows(false)
+        screen = CameraScreen(this, this)
+        setContentView(screen)
 
-        camera = CameraController(
-            this,
-            onResult = { result -> runOnUiThread { showResult(result) } },
-            onError = { message -> runOnUiThread { showError(message) } },
-        )
+        saved = getSharedPreferences("settings", MODE_PRIVATE)
+        info = CameraInfo.find(this)
+        state = startState()
+        pipeline = VideoPipeline(this, ::ConformedTiming, pipelineListener)
+        info?.let {
+            pipeline.timestampsAreBoottime = it.timestampsAreBoottime
+            camera = CameraController(this, it, cameraListener)
+        }
+        pipeline.setLook(state.look)
+        camera?.setRefresh(state.refreshHz)
+        applyToCamera()
+
         orientation = object : OrientationEventListener(this) {
             override fun onOrientationChanged(degrees: Int) {
-                if (degrees != ORIENTATION_UNKNOWN) deviceDegrees = (degrees + 45) / 90 * 90 % 360
+                if (degrees == ORIENTATION_UNKNOWN) return
+                // Only turn once the phone is well past the halfway point, so the screen doesn't flip to and fro.
+                val away = abs((degrees - deviceDegrees + 540) % 360 - 180)
+                if (away < 55) return
+                deviceDegrees = (degrees + 45) / 90 * 90 % 360
+                screen.setDeviceRotation(deviceDegrees)
             }
         }
-
-        setUpPreview()
-        setUpControls()
-        updateSettings()
+        screen.preview.surfaceTextureListener = previewListener
+        screen.render(state)
     }
 
     override fun onResume() {
         super.onResume()
         resumed = true
         orientation.enable()
-        if (hasPermission()) {
-            startCamera()
-        } else if (!askedForPermission) {
+        findMicrophones()
+        val wanted = listOf(Manifest.permission.CAMERA, Manifest.permission.RECORD_AUDIO).filterNot(::isAllowed)
+        if (isAllowed(Manifest.permission.CAMERA)) startCamera()
+        if (wanted.isNotEmpty() && !askedForPermission) {
             // Closing the permission dialog resumes the activity, so asking every time would loop.
             askedForPermission = true
-            requestPermissions(arrayOf(Manifest.permission.CAMERA), 0)
+            requestPermissions(wanted.toTypedArray(), 0)
+        } else if (!isAllowed(Manifest.permission.CAMERA)) {
+            update { copy(blocker = Blocker(getString(R.string.permission_needed), getString(R.string.open_settings))) }
         }
     }
 
     override fun onPause() {
         resumed = false
         orientation.disable()
-        val wasRecording = isRecording
-        camera.close { saved -> if (wasRecording) runOnUiThread { recordingEnded(saved) } }
+        if (state.recording) stopRecording()
+        camera?.close()
+        save()
         super.onPause()
     }
 
     override fun onDestroy() {
-        camera.release()
+        camera?.release()
+        pipeline.release()
         super.onDestroy()
     }
 
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<String>, results: IntArray) {
-        if (hasPermission()) {
-            if (resumed) startCamera()
-            return
-        }
-        views.readout.setText(R.string.permission_needed)
-        views.readout.setOnClickListener {
-            startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", packageName, null)))
-        }
+        // The activity resumes after this and picks the result up there.
+        if (!isAllowed(Manifest.permission.RECORD_AUDIO)) update { copy(sound = false) }
     }
 
-    private fun hasPermission() =
-        checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
+    // Only for older Android versions; on newer ones the screen registers for the back gesture itself.
+    @Deprecated("Deprecated in Java")
+    @SuppressLint("GestureBackNavigation")
+    @Suppress("DEPRECATION")
+    override fun onBackPressed() {
+        if (!screen.back()) super.onBackPressed()
+    }
+
+    private fun isAllowed(permission: String) = checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED
+
+    private fun update(change: UiState.() -> UiState) {
+        val new = state.change()
+        if (new == state) return
+        state = new
+        screen.render(new)
+    }
+
+    // region Saved settings
+
+    private fun startState(): UiState {
+        val info = info ?: return UiState(blocker = Blocker(getString(R.string.no_camera), null))
+        val resolution = pick(saved.getString("resolution", null), info.resolutions) ?: info.resolutions.firstOrNull() ?: Resolution.HD
+        val rates = info.rates(resolution)
+        return UiState(
+            refreshHz = saved.getString("refresh", null)?.toDoubleOrNull() ?: 50.0,
+            outputRate = pick(saved.getString("rate", null), rates) ?: OutputRate.FPS_25,
+            availableRates = rates,
+            resolution = resolution,
+            resolutions = info.resolutions,
+            codec = pick(saved.getString("codec", null), Codec.entries) ?: Codec.HEVC,
+            sound = saved.getBoolean("sound", true),
+            isoRange = info.isoRange.lower..info.isoRange.upper,
+            iso = 200.coerceIn(info.isoRange.lower, info.isoRange.upper),
+            zooms = info.zooms,
+            blocker = if (info.manualSensor) null else Blocker(getString(R.string.no_manual_shutter), getString(R.string.try_anyway)),
+        )
+    }
+
+    private fun <T : Enum<T>> pick(name: String?, choices: Collection<T>): T? = choices.firstOrNull { it.name == name }
+
+    private fun save() = saved.edit()
+        .putString("refresh", state.refreshHz.toString())
+        .putString("rate", state.outputRate.name)
+        .putString("resolution", state.resolution.name)
+        .putString("codec", state.codec.name)
+        .putBoolean("sound", state.sound)
+        .apply()
+
+    // endregion
+
+    // region Camera
 
     private fun startCamera() {
-        views.readout.setOnClickListener(null)
-        views.preview.surfaceTexture?.let { camera.open(it) }
+        if (camera == null) return
+        if (state.blocker?.button == getString(R.string.open_settings)) update { copy(blocker = null) }
+        // The pipeline answers with onInputReady, which opens the camera.
+        pipeline.setInputSize(state.resolution.width, state.resolution.height)
     }
 
-    private fun setUpPreview() {
-        views.preview.surfaceTextureListener = object : TextureView.SurfaceTextureListener {
-            override fun onSurfaceTextureAvailable(texture: SurfaceTexture, width: Int, height: Int) {
-                if (resumed && hasPermission()) startCamera()
+    private fun applyToCamera() {
+        camera?.apply(
+            CameraSettings(
+                sync = state.sync,
+                outputRate = state.outputRate,
+                resolution = state.resolution,
+                iso = state.iso,
+                zoom = state.zoom,
+                manualFocus = state.manualFocus,
+                focus = state.focus,
+                whiteBalanceLocked = state.whiteBalanceLocked,
+            ),
+        )
+    }
+
+    private fun change(change: UiState.() -> UiState) {
+        update(change)
+        applyToCamera()
+    }
+
+    private val previewListener = object : TextureView.SurfaceTextureListener {
+        override fun onSurfaceTextureAvailable(texture: SurfaceTexture, width: Int, height: Int) =
+            pipeline.setPreview(texture, width, height)
+
+        override fun onSurfaceTextureSizeChanged(texture: SurfaceTexture, width: Int, height: Int) =
+            pipeline.setPreview(texture, width, height)
+
+        override fun onSurfaceTextureDestroyed(texture: SurfaceTexture): Boolean {
+            pipeline.setPreview(null, 0, 0)
+            return true
+        }
+
+        override fun onSurfaceTextureUpdated(texture: SurfaceTexture) = Unit
+    }
+
+    private val cameraListener = object : CameraController.Listener {
+        override fun onFigures(figures: CameraFigures) = runOnUiThread {
+            if (state.blocker?.button == getString(R.string.try_again)) update { copy(blocker = null) }
+            showFigures(figures)
+            if (needsMetering && state.sync) meterIso()
+        }
+
+        override fun onRefreshLearned(hz: Double) = runOnUiThread { update { copy(refreshHz = hz) } }
+
+        override fun onIsoMetered(iso: Int?) = runOnUiThread {
+            if (metering) {
+                metering = false
+                update { copy(busy = false) }
             }
-
-            override fun onSurfaceTextureSizeChanged(texture: SurfaceTexture, width: Int, height: Int) {
-                // TextureView resets the buffer size to the view size on every resize.
-                texture.setDefaultBufferSize(CameraController.VIDEO_WIDTH, CameraController.VIDEO_HEIGHT)
-            }
-
-            override fun onSurfaceTextureDestroyed(texture: SurfaceTexture) = true
-
-            override fun onSurfaceTextureUpdated(texture: SurfaceTexture) = Unit
-        }
-        // Fit the upright 9:16 picture inside the space left above the controls.
-        views.previewFrame.addOnLayoutChangeListener { _, left, top, right, bottom, _, _, _, _ ->
-            val aspect = CameraController.VIDEO_WIDTH.toFloat() / CameraController.VIDEO_HEIGHT
-            val width = minOf((right - left).toFloat(), (bottom - top) / aspect).roundToInt()
-            val height = (width * aspect).roundToInt()
-            val params = views.preview.layoutParams
-            if (params.width != width || params.height != height) {
-                params.width = width
-                params.height = height
-                views.preview.post { views.preview.layoutParams = params }
+            if (iso != null) {
+                needsMetering = false
+                change { copy(iso = iso) }
             }
         }
-    }
 
-    private fun setUpControls() = with(views) {
-        fun step(button: View, centiHz: Int) = button.setOnClickListener { setRefresh(refreshCentiHz + centiHz) }
-        fun preset(button: View, centiHz: Int) = button.setOnClickListener { setRefresh(centiHz) }
-        step(minusCoarse, -10)
-        step(minusFine, -1)
-        step(plusFine, 1)
-        step(plusCoarse, 10)
-        preset(presetPal, 5000)
-        preset(presetNtsc, 5994)
-        preset(presetSixty, 6000)
-        preset(presetConsole, 6010)
+        override fun onFocusTaken(focus: Float) = runOnUiThread { update { copy(focus = focus) } }
 
-        frameRate.setOnClickListener {
-            settings = settings.copy(frameRate = settings.frameRate.next())
-            updateSettings()
-        }
-        sync.setOnClickListener {
-            settings = settings.copy(sync = !settings.sync)
-            updateSettings()
-        }
-        lock.setOnClickListener {
-            settings = settings.copy(lock = !settings.lock)
-            updateSettings()
+        override fun onDetectProgress(progress: Float) = runOnUiThread {
+            if (state.detectProgress != null) update { copy(detectProgress = progress) }
         }
 
-        val range = camera.info?.isoRange
-        val low = (range?.lower ?: 100).coerceAtLeast(1).toDouble()
-        val high = (range?.upper ?: 1600).toDouble().coerceAtLeast(low)
-        settings = settings.copy(iso = settings.iso.coerceIn(low.toInt(), high.toInt()))
-        iso.max = ISO_STEPS
-        iso.progress = if (high > low) (ln(settings.iso / low) / ln(high / low) * ISO_STEPS).roundToInt() else 0
-        iso.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
-            override fun onProgressChanged(bar: SeekBar, progress: Int, fromUser: Boolean) {
-                if (!fromUser) return
-                val value = low * exp(ln(high / low) * progress / ISO_STEPS)
-                settings = settings.copy(iso = value.roundToInt())
-                updateSettings()
-            }
+        override fun onDetected(detection: Detection?, cancelled: Boolean, frameLengthsMs: List<Double>) = runOnUiThread {
+            showDetection(detection, cancelled)
+            lastDetection += frameLengthsMs.joinToString(prefix = ", frames ", postfix = " ms") { "%.2f".format(Locale.US, it) }
+        }
 
-            override fun onStartTrackingTouch(bar: SeekBar) = Unit
-            override fun onStopTrackingTouch(bar: SeekBar) = Unit
-        })
+        override fun onCameraLost(message: String) = runOnUiThread {
+            if (state.recording) stopRecording()
+            if (resumed) update { copy(blocker = Blocker(message, getString(R.string.try_again))) }
+        }
 
-        record.setOnClickListener { if (isRecording) stopRecording() else startRecording() }
-        copyReport.setOnClickListener {
-            getSystemService(ClipboardManager::class.java)
-                .setPrimaryClip(ClipData.newPlainText(getString(R.string.app_name), report()))
-            toast(getString(R.string.report_copied))
+        override fun onError(message: String) = runOnUiThread { screen.showMessage(message) }
+    }
+
+    /** The shutter button waits, as the picture has bands while the exposure is automatic. */
+    private fun meterIso() {
+        if (state.recording || state.busy) return
+        metering = true
+        update { copy(busy = true) }
+        camera?.meterIso()
+    }
+
+    private fun showDetection(detection: Detection?, cancelled: Boolean) {
+        update { copy(detectProgress = null) }
+        if (cancelled) return
+        if (detection == null || detection.confidence < Detection.RELIABLE) {
+            lastDetection = detection?.let { "unsure, %.4f Hz at confidence %.2f".format(Locale.US, it.refreshHz, it.confidence) } ?: "nothing found"
+            screen.showMessage(getString(R.string.not_detected))
+            return
+        }
+        lastDetection = "%.4f Hz at confidence %.2f".format(Locale.US, detection.refreshHz, detection.confidence)
+        screen.showMessage(getString(R.string.detected, detection.refreshHz))
+        update { copy(sync = true) }
+        setRefresh(detection.refreshHz)
+        applyToCamera()
+    }
+
+    private fun showFigures(new: CameraFigures) {
+        figures = new
+        val interval = new.meanIntervalNs
+        if (interval == null || new.frames < 10) return
+        val line = describe(new, interval, state.outputRate.fps)
+        val text = when (line.kind) {
+            StatusKind.AUTO -> getString(R.string.status_auto)
+            StatusKind.EXACT -> getString(R.string.status_exact, line.exposureMs, line.fps)
+            StatusKind.SHUTTER_OFF -> getString(R.string.status_shutter_off, line.exposureMs, line.mismatchPercent)
+            StatusKind.TOO_SLOW -> getString(R.string.status_too_slow, line.fps)
+            StatusKind.ROLLING -> getString(R.string.status_rolling, line.fps)
+        }
+        val seconds = ((SystemClock.elapsedRealtime() - recordingSinceMs) / 1000).toInt()
+        update {
+            copy(
+                status = text,
+                warning = line.kind != StatusKind.EXACT && line.kind != StatusKind.AUTO,
+                recordedSeconds = if (recording) seconds else 0,
+            )
         }
     }
 
-    private fun setRefresh(centiHz: Int) {
-        refreshCentiHz = centiHz.coerceIn(MIN_CENTI_HZ, MAX_CENTI_HZ)
-        updateSettings()
-    }
+    // endregion
 
-    private fun updateSettings() {
-        showNewRun()
-        camera.apply(settings)
-    }
+    // region Recording
 
-    private fun showNewRun() {
-        settings = settings.copy(refreshHz = refreshCentiHz / 100.0, run = settings.run + 1)
-        // Averages are only meaningful for one set of settings.
-        stats = FrameStats()
-        with(views) {
-            refresh.text = getString(R.string.hz, settings.refreshHz)
-            frameRate.text = settings.frameRate.label
-            frameRate.isEnabled = !isRecording
-            sync.setText(if (settings.sync) R.string.sync_on else R.string.sync_off)
-            lock.setText(if (settings.lock) R.string.lock_on else R.string.lock_off)
-            isoLabel.text = getString(R.string.iso, settings.iso)
+    private val pipelineListener = object : VideoPipeline.Listener {
+        override fun onInputReady(surface: Surface) = runOnUiThread {
+            if (resumed && isAllowed(Manifest.permission.CAMERA)) camera?.open(surface)
         }
+
+        override fun onSoundLevel(level: Float) = runOnUiThread {
+            if (state.recording && state.sound) update { copy(soundLevel = level) }
+        }
+
+        override fun onFrameLuma(mean: Float) = Unit
+
+        override fun onRecordingFailed(result: RecordResult) = runOnUiThread { recordingEnded(result) }
+
+        override fun onError(message: String) = runOnUiThread { screen.showMessage(message) }
     }
+
+    private fun videoOrientation() = ((info?.sensorOrientation ?: 90) + deviceDegrees) % 360
 
     private fun startRecording() {
-        val info = camera.info ?: return
-        val fps = NANOS_PER_SECOND / CameraController.shutterRequest(settings, info).frameDurationNs
-        val recording = try {
-            Recording(this, fps, (info.sensorOrientation + deviceDegrees) % 360)
-        } catch (e: Exception) {
-            return toast("Could not start recording: ${e.message}")
-        }
-        isRecording = true
-        views.record.setText(R.string.stop)
-        showNewRun()
-        camera.startRecording(recording, settings)
+        val size = state.resolution
+        recordingSinceMs = SystemClock.elapsedRealtime()
+        update { copy(recording = true, recordedSeconds = 0) }
+        camera?.setRecording(true)
+        pipeline.startRecording(
+            RecordConfig(
+                width = size.width,
+                height = size.height,
+                fps = state.outputRate.fps,
+                codec = state.codec,
+                bitRate = bitRate(size, state.outputRate, state.codec),
+                orientationDegrees = videoOrientation(),
+                sound = state.sound,
+                // Android picks the best of the phone's own microphones when none is named.
+                microphone = microphones.getOrNull(state.microphone)?.takeIf { it.type != AudioDeviceInfo.TYPE_BUILTIN_MIC },
+            ),
+        )
     }
 
     private fun stopRecording() {
-        views.record.isEnabled = false
-        camera.stopRecording { saved -> runOnUiThread { recordingEnded(saved) } }
+        if (state.busy) return
+        update { copy(busy = true) }
+        camera?.figures { latest -> runOnUiThread { figures = latest } }
+        pipeline.stopRecording { result -> runOnUiThread { recordingEnded(result) } }
     }
 
-    private fun recordingEnded(saved: Boolean) {
-        if (!isRecording) return
-        if (saved) finishedTests += "Recording ${finishedTests.size + 1}\n${figures()}"
-        isRecording = false
-        views.record.isEnabled = true
-        views.record.setText(R.string.record)
-        updateSettings()
-        if (saved) toast(getString(R.string.saved))
-    }
-
-    private fun showResult(result: CaptureResult) {
-        val exposure = result[CaptureResult.SENSOR_EXPOSURE_TIME] ?: return
-        val timestamp = result[CaptureResult.SENSOR_TIMESTAMP] ?: return
-        // Frames already in flight still belong to the previous settings.
-        if (result.request.tag != settings.run) return
-        stats.add(exposure, timestamp)
-        lastSkewNs = result[CaptureResult.SENSOR_ROLLING_SHUTTER_SKEW]
-        lastFrameDurationNs = result[CaptureResult.SENSOR_FRAME_DURATION]
-        lastIso = result[CaptureResult.SENSOR_SENSITIVITY]
-        val now = SystemClock.uptimeMillis()
-        if (now - lastReadoutMs >= READOUT_INTERVAL_MS) {
-            lastReadoutMs = now
-            views.readout.text = figures()
+    private fun recordingEnded(result: RecordResult) {
+        if (!state.recording) return
+        camera?.setRecording(false)
+        update { copy(recording = false, busy = false, soundLevel = null, recordedSeconds = 0) }
+        finishedTests += buildString {
+            appendLine("Recording ${finishedTests.size + 1}: ${state.resolution.label} ${state.outputRate.fps} fps ${state.codec.label}")
+            appendLine("Frames ${result.frames}, repeated ${result.repeated}, skipped ${result.skipped}, lost ${result.lost}, slowest ${"%.1f".format(Locale.US, result.slowestFrameMs)} ms, problem ${result.error ?: result.warning ?: "none"}")
+            append(figures?.let(::figuresText) ?: "no figures")
         }
+        screen.showMessage(
+            listOfNotNull(
+                result.error ?: result.warning,
+                getString(if (result.fileName != null) R.string.video_saved else R.string.video_not_saved),
+            ).joinToString("\n"),
+        )
     }
 
-    private fun figures(): String {
-        val info = camera.info ?: return "No back camera found"
-        val asked = CameraController.shutterRequest(settings, info)
-        val interval = stats.meanIntervalNs
-        val exposure = if (stats.frames == 0) "no frames yet" else "${ms(stats.minExposureNs)} to ${ms(stats.maxExposureNs)} ms"
-        val mismatch = if (stats.frames == 0) "?" else "%+.3f%%".format(Locale.US, Timing.mismatchPercent(stats.maxExposureNs, settings.refreshHz))
-        val fps = if (interval == null) "?" else "%.3f".format(Locale.US, NANOS_PER_SECOND / interval)
-        val drift = if (interval == null) "?" else "%.3f".format(Locale.US, Timing.bandDriftPerSecond(interval, settings.refreshHz))
-        val askedShutter = if (settings.sync) "${ms(asked.exposureNs)} ms" else "auto"
-        return """
-            Shutter asked $askedShutter  got $exposure
-            Off from ${"%.2f".format(Locale.US, settings.refreshHz)} Hz refresh: $mismatch
-            Frame rate asked ${"%.3f".format(Locale.US, NANOS_PER_SECOND / asked.frameDurationNs)}  got $fps
-            Band drift $drift screens/s  longest frame ${ms(stats.longestIntervalNs)} ms
-            ISO ${lastIso ?: "?"}  readout ${lastSkewNs?.let(::ms) ?: "?"} ms  frames ${stats.frames}
-        """.trimIndent()
-    }
-
-    private fun report(): String {
-        val info = camera.info
-        return buildString {
-            appendLine("${Build.MANUFACTURER} ${Build.MODEL}, Android ${Build.VERSION.RELEASE}, app ${packageManager.getPackageInfo(packageName, 0).versionName}")
-            if (info != null) {
-                appendLine("Camera ${info.id}: ${info.hardwareLevel}, manual sensor ${info.manualSensor}")
-                appendLine("Shutter range ${info.exposureRange} ns, ISO range ${info.isoRange}, max frame ${info.maxFrameDurationNs} ns")
-                appendLine("Frame rate ranges ${info.fpsRanges.joinToString()}")
+    private fun takePhoto() {
+        update { copy(busy = true) }
+        pipeline.takePhoto(videoOrientation()) { name, error ->
+            runOnUiThread {
+                update { copy(busy = false) }
+                screen.showMessage(if (name != null) getString(R.string.photo_saved) else error ?: getString(R.string.photo_not_saved))
             }
-            finishedTests.forEach { appendLine().appendLine(it) }
-            appendLine().appendLine("Now: ${settings.frameRate.label}, frame duration reported ${lastFrameDurationNs ?: "?"} ns")
-            append(figures())
         }
     }
 
-    private fun showError(message: String) {
-        toast(message)
-        // A failed start leaves no recording behind, so put the button back.
-        if (isRecording) recordingEnded(saved = false)
+    private fun findMicrophones() {
+        val types = setOf(
+            AudioDeviceInfo.TYPE_BUILTIN_MIC,
+            AudioDeviceInfo.TYPE_USB_DEVICE,
+            AudioDeviceInfo.TYPE_USB_HEADSET,
+            AudioDeviceInfo.TYPE_WIRED_HEADSET,
+        )
+        microphones = getSystemService(AudioManager::class.java).getDevices(AudioManager.GET_DEVICES_INPUTS)
+            .filter { it.type in types }
+            .distinctBy { it.type }
+        val names = microphones.map {
+            if (it.type == AudioDeviceInfo.TYPE_BUILTIN_MIC) getString(R.string.phone_microphone) else it.productName.toString()
+        }
+        update {
+            copy(
+                microphones = names,
+                microphone = microphone.takeIf { it in names.indices } ?: 0,
+                sound = sound && (isAllowed(Manifest.permission.RECORD_AUDIO) || !askedForPermission),
+            )
+        }
     }
 
-    private fun toast(message: String) = Toast.makeText(this, message, Toast.LENGTH_LONG).show()
+    // endregion
 
-    private fun ms(ns: Long) = "%.4f".format(Locale.US, ns / 1e6)
+    // region UiActions
 
-    private companion object {
-        const val MIN_CENTI_HZ = 4500
-        const val MAX_CENTI_HZ = 13000
-        const val ISO_STEPS = 200
-        const val READOUT_INTERVAL_MS = 250L
+    override fun detect() {
+        if (state.recording) return
+        update { copy(detectProgress = 0f) }
+        camera?.detect()
+    }
+
+    override fun cancelDetect() {
+        camera?.cancelDetect()
+    }
+
+    override fun setRefresh(hz: Double) {
+        val jump = abs(hz - state.refreshHz) > 1
+        if (jump && state.recording) return screen.showMessage(getString(R.string.not_while_recording))
+        update { copy(refreshHz = hz, bandPosition = 0f) }
+        if (jump) change { copy(outputRate = bestRate(hz, outputRate, availableRates)) }
+        camera?.setRefresh(hz)
+    }
+
+    override fun setSync(on: Boolean) {
+        if (state.recording) {
+            screen.render(state)
+            return screen.showMessage(getString(R.string.not_while_recording))
+        }
+        change { copy(sync = on) }
+    }
+
+    override fun moveBand(delta: Float) {
+        update { copy(bandPosition = (bandPosition + delta).let { it - floor(it) }) }
+        camera?.moveBand(delta.toDouble(), SystemClock.elapsedRealtimeNanos())
+    }
+
+    override fun setBandHold(on: Boolean) {
+        update { copy(bandHold = on) }
+        camera?.setBandHold(on)
+    }
+
+    override fun setOutputRate(rate: OutputRate) = change { copy(outputRate = rate) }
+
+    override fun setResolution(resolution: Resolution) {
+        val rates = info?.rates(resolution) ?: return
+        change {
+            copy(
+                resolution = resolution,
+                availableRates = rates,
+                outputRate = outputRate.takeIf { it in rates } ?: OutputRate.FPS_30,
+            )
+        }
+        startCamera()
+    }
+
+    override fun setCodec(codec: Codec) = update { copy(codec = codec) }
+    override fun setMode(mode: CaptureMode) = update { copy(mode = mode) }
+    override fun setIso(iso: Int) = change { copy(iso = iso) }
+
+    override fun autoIso() {
+        if (state.recording) screen.showMessage(getString(R.string.not_while_recording)) else meterIso()
+    }
+
+    override fun setZoom(zoom: Float) = change { copy(zoom = zoom) }
+    override fun setManualFocus(on: Boolean) = change { copy(manualFocus = on) }
+    override fun setFocus(focus: Float) = change { copy(focus = focus) }
+
+    override fun setPeaking(on: Boolean) {
+        update { copy(peaking = on) }
+        pipeline.setPeaking(on)
+    }
+
+    override fun setWhiteBalanceLocked(on: Boolean) = change { copy(whiteBalanceLocked = on) }
+
+    override fun setSound(on: Boolean) {
+        if (on && !isAllowed(Manifest.permission.RECORD_AUDIO)) {
+            screen.render(state)
+            screen.showMessage(getString(R.string.microphone_needed))
+            return
+        }
+        update { copy(sound = on) }
+    }
+
+    override fun setMicrophone(index: Int) = update { copy(microphone = index) }
+
+    override fun setLook(look: Look, preset: LookPreset?) {
+        update { copy(look = look, preset = preset) }
+        pipeline.setLook(look)
+    }
+
+    override fun shutter() {
+        when {
+            state.busy || state.blocker != null || state.detectProgress != null -> return
+            state.mode == CaptureMode.PHOTO -> takePhoto()
+            state.recording -> stopRecording()
+            else -> startRecording()
+        }
+    }
+
+    override fun blockerButton() {
+        when (state.blocker?.button) {
+            getString(R.string.open_settings) -> startActivity(
+                Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", packageName, null)),
+            )
+            else -> {
+                update { copy(blocker = null) }
+                if (resumed && isAllowed(Manifest.permission.CAMERA)) startCamera()
+            }
+        }
+    }
+
+    override fun copyReport() {
+        getSystemService(ClipboardManager::class.java)
+            .setPrimaryClip(ClipData.newPlainText(getString(R.string.app_name), report()))
+        screen.showMessage(getString(R.string.report_copied))
+    }
+
+    // endregion
+
+    private fun report() = buildString {
+        val version = packageManager.getPackageInfo(packageName, 0).versionName
+        appendLine("${Build.MANUFACTURER} ${Build.MODEL}, Android ${Build.VERSION.RELEASE}, app $version")
+        info?.let {
+            appendLine("Camera ${it.id}: ${it.hardwareLevel}, manual sensor ${it.manualSensor}, sensor turned ${it.sensorOrientation}")
+            appendLine("Shutter range ${it.exposureRange} ns, ISO range ${it.isoRange}, zoom ${it.zooms}")
+            appendLine("Fastest: " + it.resolutions.joinToString { r -> "%s %.1f fps".format(Locale.US, r.label, it.maxFps(r)) })
+            appendLine("Frame rate ranges ${it.fpsRanges.joinToString()}")
+        }
+        appendLine("Detection (${RefreshDetector.STEPS.size} steps): $lastDetection")
+        finishedTests.forEach { appendLine().appendLine(it) }
+        appendLine().appendLine("Now: ${state.resolution.label} ${state.outputRate.fps} fps, zoom ${state.zoom}")
+        append(figures?.let(::figuresText) ?: "no figures")
+    }
+
+    private class ConformedTiming(fps: Int) : FrameTiming {
+        private val conformer = FrameConformer(fps)
+        override fun onFrame(timestampNs: Long) = conformer.onFrame(timestampNs)
+        override fun presentationTimeUs(index: Int) = conformer.presentationTimeUs(index)
+        override val repeated get() = conformer.repeated
+        override val skipped get() = conformer.skipped
     }
 }
