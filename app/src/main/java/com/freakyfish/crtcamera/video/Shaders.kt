@@ -70,6 +70,8 @@ uniform vec2 uShrinkB;
 uniform float uDetail;
 uniform vec2 uDetailX;
 uniform vec2 uDetailY;
+uniform bool uScreen;
+uniform mat3 uScreenMatrix;
 uniform bool uColor;
 uniform vec3 uGain;
 uniform float uExponent;
@@ -99,6 +101,10 @@ void main() {
             image(vImage + uDetailX) + image(vImage - uDetailX) + image(vImage + uDetailY) + image(vImage - uDetailY)
             + image(vImage + a) + image(vImage - a) + image(vImage + b) + image(vImage - b));
         c = clamp(c + uDetail * dot(c - around, LUMA), 0.0, 1.0);
+    }
+    if (uScreen) {
+        c = clamp(uScreenMatrix * pow(max(c, vec3(0.0)), vec3(2.2)), 0.0, 1.0);
+        c = pow(c, vec3(1.0 / 2.2));
     }
     if (uColor) {
         c = pow(clamp(c * uGain, 0.0, 1.0), vec3(uExponent));

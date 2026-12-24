@@ -1,6 +1,8 @@
 package com.freakyfish.crtcamera.ui
 
 import android.graphics.Bitmap
+import com.freakyfish.crtcamera.ColorStep
+import com.freakyfish.crtcamera.ScreenColors
 import com.freakyfish.crtcamera.FileSize
 import com.freakyfish.crtcamera.CaptureMode
 import com.freakyfish.crtcamera.Guide
@@ -58,6 +60,11 @@ data class UiState(
     val whiteTint: Int = 0,
     val kelvinRange: IntRange = 2500..10000,
     val manualWhiteBalance: Boolean = true,
+    /** Whether [screenColors] are used. */
+    val fixColors: Boolean = true,
+    val screenColors: ScreenColors = ScreenColors.USUAL,
+    /** The screen to show next while the colors are fitted, or null. */
+    val colorStep: ColorStep? = null,
     val sound: Boolean = true,
     val microphones: List<String> = listOf("Phone"),
     val microphone: Int = 0,
@@ -124,6 +131,9 @@ interface UiActions {
     fun setKelvin(kelvin: Int)
     /** Finds the white balance from a white or gray spot in the middle of the picture. */
     fun matchWhite()
+    fun setFixColors(on: Boolean)
+    /** Starts fitting the colors to the CRT, or reads the screen that is asked for. */
+    fun nextColor()
     /** Focuses on a spot, given as parts of the upright preview's width and height, and stays there. */
     fun focusAt(x: Float, y: Float)
     fun setGuide(guide: Guide)

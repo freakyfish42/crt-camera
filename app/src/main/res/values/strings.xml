@@ -29,6 +29,9 @@
     <string name="manual_focus_is_on">Focus is manual. Set it to Auto in the Camera tab to focus by tapping.</string>
     <string name="white_matched">White matched at %1$d K</string>
     <string name="white_not_matched">Could not match. Point the middle at something white or gray on the CRT.</string>
+    <string name="colors_wrong_screen">That is not the color asked for. Point the middle at the screen and try again.</string>
+    <string name="colors_failed">These colors do not add up. Start again with the white screen.</string>
+    <string name="colors_done">Colors fitted to this CRT</string>
     <string name="setup_saved">Saved “%1$s”</string>
     <string name="setup_used">Using “%1$s”</string>
     <string name="no_viewer">No app on this phone can show it</string>

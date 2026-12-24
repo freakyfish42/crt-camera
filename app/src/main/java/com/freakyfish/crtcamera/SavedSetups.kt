@@ -42,6 +42,7 @@ internal fun encodeSetups(setups: List<SavedSetup>): String = setups.joinToStrin
         "wb" to setup.whiteBalance.name,
         "kelvin" to setup.kelvin,
         "whitetint" to setup.whiteTint,
+        "colors" to setup.screenColors.encode(),
         "brightness" to look.brightness,
         "contrast" to look.contrast,
         "saturation" to look.saturation,
@@ -92,6 +93,7 @@ private fun decodeSetup(line: String): SavedSetup? {
         // Setups from before 0.6 have an ISO that was measured on the whole room, which is too bright.
         isoAuto = fields["autoiso"] != "false",
         whiteTint = fields["whitetint"]?.toIntOrNull()?.coerceIn(-WhiteMatcher.MOST_TINT, WhiteMatcher.MOST_TINT) ?: 0,
+        screenColors = ScreenColors.decode(fields["colors"]) ?: ScreenColors.USUAL,
     )
 }
 

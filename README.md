@@ -15,6 +15,7 @@ A band shows up when the shutter is open for a different length of time than the
 - Tap the picture to focus, or focus by hand. White balance is fixed at 6500 K to begin with, because a colorful game misleads an automatic one. **Match** sets it from a white or gray spot on the CRT.
 - Framing guides for 4:3 and 16:9 screens.
 - Photos use the camera's largest size, up to 4K, with the same shutter as videos.
+- **True CRT colors** undoes the way the camera mixes the CRT's red, green and blue. **Calibrate** fits it to a screen with full white, red, green and blue pictures.
 - Photos and videos are saved in the phone's camera folder, so they show in the main view of the Photos app.
 - **File size** can be small, medium or large, and the app shows how much a minute takes.
 - Videos have an exact frame rate. Camera frames are repeated or left out where needed, so sound stays in step.

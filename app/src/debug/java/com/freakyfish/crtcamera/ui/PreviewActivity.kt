@@ -10,6 +10,7 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.view.TextureView
+import com.freakyfish.crtcamera.ColorStep
 import com.freakyfish.crtcamera.FileSize
 import com.freakyfish.crtcamera.CaptureMode
 import com.freakyfish.crtcamera.Guide
@@ -119,6 +120,10 @@ class PreviewActivity : Activity(), UiActions {
     override fun setFocus(focus: Float) = update { copy(focus = focus) }
     override fun setPeaking(on: Boolean) = update { copy(peaking = on) }
     override fun setWhiteBalance(mode: WhiteBalance) = update { copy(whiteBalance = mode) }
+    override fun setFixColors(on: Boolean) = update { copy(fixColors = on, colorStep = null) }
+    override fun nextColor() = update {
+        copy(colorStep = ColorStep.entries.getOrNull((colorStep?.ordinal ?: -1) + 1))
+    }
     override fun matchWhite() = screen.showMessage("Matches the white")
     override fun setKelvin(kelvin: Int) = update { copy(kelvin = kelvin) }
 
@@ -137,12 +142,12 @@ class PreviewActivity : Activity(), UiActions {
     override fun skipGeometryStep() = screen.showMessage("Skips this control")
     override fun closeGeometry() = update { copy(geometry = null) }
     override fun saveSetup(name: String) = update {
-        copy(setups = setups.filter { it.name != name } + SavedSetup(name, refreshHz, outputRate, iso, whiteBalance, kelvin, look, preset, isoAuto, whiteTint))
+        copy(setups = setups.filter { it.name != name } + SavedSetup(name, refreshHz, outputRate, iso, whiteBalance, kelvin, look, preset, isoAuto, whiteTint, screenColors))
     }
     override fun useSetup(setup: SavedSetup) = update {
         copy(
             refreshHz = setup.refreshHz, outputRate = setup.outputRate, iso = setup.iso, isoAuto = setup.isoAuto, whiteBalance = setup.whiteBalance,
-            kelvin = setup.kelvin, whiteTint = setup.whiteTint, look = setup.look, preset = setup.preset,
+            kelvin = setup.kelvin, whiteTint = setup.whiteTint, screenColors = setup.screenColors, look = setup.look, preset = setup.preset,
         )
     }
     override fun deleteSetup(setup: SavedSetup) = update { copy(setups = setups - setup) }

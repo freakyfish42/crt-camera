@@ -23,6 +23,8 @@ internal class FrameRenderer {
     private var height = 1
     private var look = Look()
     private var color = ColorSettings(look)
+    /** By column; null leaves the camera's colors as they are. */
+    var screenMatrix: FloatArray? = null
     private var detail = DetailSettings(look, width, height)
     private var camera = TextureMatrix.split(TextureMatrix.FLIP_VERTICAL)
     private var reduced: GlPicture? = null
@@ -76,7 +78,7 @@ internal class FrameRenderer {
 
     /**
      * Draws on the current surface, or on [framebuffer]. [view] goes from the drawn picture to the landscape one.
-     * With [plain], the look is left out.
+     * With [plain], the look and the screen's colors are left out.
      */
     fun draw(view: FloatArray, viewport: Viewport, framebuffer: Int = 0, peaking: Boolean = false, plain: Boolean = false) {
         val blur = detail.blur && !plain
@@ -110,6 +112,9 @@ internal class FrameRenderer {
         GLES30.glUniform2fv(program.at("uPeakX"), 1, TextureMatrix.step(camera.sensor, peakStep / width, 0f), 0)
         GLES30.glUniform2fv(program.at("uPeakY"), 1, TextureMatrix.step(camera.sensor, 0f, peakStep / height), 0)
 
+        val screen = screenMatrix.takeUnless { plain }
+        GLES30.glUniform1i(program.at("uScreen"), if (screen != null) 1 else 0)
+        if (screen != null) GLES30.glUniformMatrix3fv(program.at("uScreenMatrix"), 1, false, screen, 0)
         GLES30.glUniform1i(program.at("uColor"), if (color.neutral || plain) 0 else 1)
         GLES30.glUniform3fv(program.at("uGain"), 1, color.gain, 0)
         GLES30.glUniform1f(program.at("uExponent"), color.exponent)

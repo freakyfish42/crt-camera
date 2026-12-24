@@ -74,6 +74,7 @@ class MainActivity : Activity(), UiActions {
     /** The tap that the soft focus is being matched for. */
     private var tuning: Int? = null
     private var matcher: WhiteMatcher? = null
+    private val colorsSeen = mutableListOf<List<Double>>()
     private var recordingSinceMs = 0L
     private var figures: CameraFigures? = null
     private var advisor: Advisor? = null
@@ -94,6 +95,7 @@ class MainActivity : Activity(), UiActions {
         lastCapture = LastCapture(this) { picture -> runOnUiThread { update { copy(lastCapture = picture) } } }
         pipeline = VideoPipeline(this, ::ConformedTiming, pipelineListener)
         pipeline.setLook(state.look)
+        showColors()
 
         orientation = object : OrientationEventListener(this) {
             override fun onOrientationChanged(degrees: Int) {
@@ -135,6 +137,7 @@ class MainActivity : Activity(), UiActions {
         camera?.close()
         endTuning()
         endMatching()
+        endColors()
         update { copy(focusPoint = null) }
         save()
         super.onPause()
@@ -191,6 +194,8 @@ class MainActivity : Activity(), UiActions {
             whiteBalance = pick(saved.getString("white_balance", null), WhiteBalance.entries) ?: WhiteBalance.MANUAL,
             kelvin = saved.getInt("kelvin", 6500),
             whiteTint = saved.getInt("white_tint", 0),
+            fixColors = saved.getBoolean("fix_colors", true),
+            screenColors = ScreenColors.decode(saved.getString("screen_colors", null)) ?: ScreenColors.USUAL,
             softAuto = saved.getBoolean("soft_auto", true),
             softBlur = saved.getFloat("soft_blur", SoftFocus.USUAL_BLUR).coerceIn(0f, SoftFocus.MAX_BLUR),
             setups = setups.all(),
@@ -217,6 +222,8 @@ class MainActivity : Activity(), UiActions {
         .putString("white_balance", state.whiteBalance.name)
         .putInt("kelvin", state.kelvin)
         .putInt("white_tint", state.whiteTint)
+        .putBoolean("fix_colors", state.fixColors)
+        .putString("screen_colors", state.screenColors.encode())
         .putInt("iso", state.iso)
         .putFloat("soft_blur", state.softBlur)
         .putBoolean("soft_auto", state.softAuto)
@@ -434,6 +441,7 @@ class MainActivity : Activity(), UiActions {
         val end = if (current.matched) current.best else before
         change { copy(kelvin = end.kelvin, whiteTint = end.tint) }
         endMatching()
+        if (current.matched && state.colorStep == ColorStep.WHITE) return update { copy(colorStep = ColorStep.RED) }
         screen.showMessage(if (current.matched) formatted(R.string.white_matched, end.kelvin) else getString(R.string.white_not_matched))
     }
 
@@ -445,6 +453,43 @@ class MainActivity : Activity(), UiActions {
         picture.getPixels(pixels, 0, width, (picture.width - width) / 2, (picture.height - height) / 2, width, height)
         return DoubleArray(3) { i -> pixels.sumOf { ((it shr (16 - 8 * i) and 0xff) / 255.0).pow(2.2) } / pixels.size }
     }
+
+    private fun readColor(step: ColorStep) {
+        screen.postDelayed({
+            if (state.colorStep != step) return@postDelayed
+            pipeline.grab(videoOrientation(), WHITE_PICTURE) { picture ->
+                val spot = picture?.let(::middle)?.toList()
+                runOnUiThread { useColor(step, spot) }
+            }
+        }, WHITE_MS)
+    }
+
+    private fun useColor(step: ColorStep, spot: List<Double>?) {
+        if (state.colorStep != step) return
+        if (spot != null && spot.max() > WHITE_BRIGHTEST && state.sync && state.iso > state.isoRange.first) {
+            change { copy(iso = (iso * 0.7).toInt().coerceAtLeast(isoRange.first)) }
+            return readColor(step)
+        }
+        update { copy(busy = false) }
+        if (spot == null || spot.max() < WHITE_DARKEST || !ScreenColors.fits(step, spot)) {
+            return screen.showMessage(getString(R.string.colors_wrong_screen))
+        }
+        colorsSeen += spot
+        if (step != ColorStep.BLUE) return update { copy(colorStep = ColorStep.entries[step.ordinal + 1]) }
+        val (red, green, blue) = colorsSeen
+        val colors = ScreenColors.of(red, green, blue)
+        update { copy(colorStep = null, screenColors = colors ?: screenColors) }
+        showColors()
+        screen.showMessage(getString(if (colors != null) R.string.colors_done else R.string.colors_failed))
+    }
+
+    private fun endColors() {
+        val step = state.colorStep ?: return
+        endMatching()
+        update { copy(colorStep = null, busy = if (step == ColorStep.WHITE) busy else false) }
+    }
+
+    private fun showColors() = pipeline.setScreenMatrix(state.screenColors.columns.takeIf { state.fixColors })
 
     private fun endMatching() {
         if (matcher == null) return
@@ -764,6 +809,32 @@ class MainActivity : Activity(), UiActions {
         change { copy(kelvin = kelvin) }
     }
 
+    override fun setFixColors(on: Boolean) {
+        endColors()
+        update { copy(fixColors = on) }
+        showColors()
+    }
+
+    override fun nextColor() {
+        if (state.busy || state.recording || state.blocker != null || state.detectProgress != null) return
+        when (val step = state.colorStep) {
+            null -> {
+                colorsSeen.clear()
+                if (state.manualWhiteBalance) {
+                    change { copy(whiteBalance = WhiteBalance.MANUAL, colorStep = ColorStep.WHITE) }
+                } else {
+                    // Keep the white that the camera has found, as colored screens would change it.
+                    change { copy(whiteBalance = WhiteBalance.LOCKED, colorStep = ColorStep.RED) }
+                }
+            }
+            ColorStep.WHITE -> matchWhite()
+            else -> {
+                update { copy(busy = true) }
+                readColor(step)
+            }
+        }
+    }
+
     override fun matchWhite() {
         if (state.busy || state.recording || state.blocker != null || state.detectProgress != null) return
         val new = WhiteMatcher(state.kelvinRange, White(state.kelvin, state.whiteTint))
@@ -782,7 +853,7 @@ class MainActivity : Activity(), UiActions {
     override fun saveSetup(name: String) {
         val setup = SavedSetup(
             name, state.refreshHz, state.outputRate, state.iso, state.whiteBalance, state.kelvin, state.look, state.preset,
-            state.isoAuto, state.whiteTint,
+            state.isoAuto, state.whiteTint, state.screenColors,
         )
         val all = setups.save(setup)
         update { copy(setups = all) }
@@ -801,8 +872,11 @@ class MainActivity : Activity(), UiActions {
                 whiteBalance = setup.whiteBalance.takeIf { it != WhiteBalance.MANUAL || manualWhiteBalance } ?: WhiteBalance.AUTO,
                 kelvin = setup.kelvin.coerceIn(kelvinRange),
                 whiteTint = setup.whiteTint,
+                screenColors = setup.screenColors,
+                colorStep = null,
             )
         }
+        showColors()
         setLook(setup.look, setup.preset)
         screen.showMessage(getString(R.string.setup_used, setup.name))
     }
@@ -875,6 +949,7 @@ class MainActivity : Activity(), UiActions {
             appendLine("Fastest: " + it.resolutions.joinToString { r -> "%s %.1f fps".format(Locale.US, r.label, it.maxFps(r)) })
             appendLine("Frame rate ranges ${it.fpsRanges.joinToString()}")
         }
+        appendLine("Colors ${if (state.fixColors) state.screenColors.encode() else "off"}, white ${state.whiteBalance} ${state.kelvin} K tint ${state.whiteTint}")
         appendLine("Detection (${RefreshDetector.STEPS.size} steps): $lastDetection")
         finishedTests.forEach { appendLine().appendLine(it) }
         appendLine().appendLine("Now: ${state.mode.name.lowercase()}, ${inputSize().label} ${state.outputRate.fps} fps, zoom ${state.zoom}")

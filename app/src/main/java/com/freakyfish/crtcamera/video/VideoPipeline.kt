@@ -166,6 +166,11 @@ class VideoPipeline(
         gl.post { renderer?.setLook(look) }
     }
 
+    /** Corrects the colors before the look, with a 3x3 matrix by column for linear light. Null turns that off. */
+    fun setScreenMatrix(matrix: FloatArray?) {
+        gl.post { renderer?.screenMatrix = matrix }
+    }
+
     /** Marks sharp edges in green, in the preview only. */
     fun setPeaking(on: Boolean) {
         gl.post { peaking = on }

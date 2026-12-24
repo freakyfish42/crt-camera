@@ -86,6 +86,14 @@
     <string name="white_balance">White balance</string>
     <string name="white_match">Match</string>
     <string name="white_match_help">Point the middle at white or gray on the CRT, then tap Match.</string>
+    <string name="fix_colors">True CRT colors</string>
+    <string name="colors_fit">Calibrate</string>
+    <string name="colors_next">Next</string>
+    <string name="colors_help">Fit the colors to your CRT with full white, red, green and blue screens.</string>
+    <string name="colors_white">1 of 4: show a full white screen, point the middle at it, then tap Next.</string>
+    <string name="colors_red">2 of 4: show a full red screen, then tap Next.</string>
+    <string name="colors_green">3 of 4: show a full green screen, then tap Next.</string>
+    <string name="colors_blue">4 of 4: show a full blue screen, then tap Next.</string>
     <string name="white_balance_auto">Auto</string>
     <string name="white_balance_locked">Locked</string>
     <string name="white_balance_manual">Manual</string>

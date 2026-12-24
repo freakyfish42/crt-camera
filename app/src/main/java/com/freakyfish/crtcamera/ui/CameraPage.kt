@@ -1,6 +1,7 @@
 package com.freakyfish.crtcamera.ui
 
 import android.content.Context
+import com.freakyfish.crtcamera.ColorStep
 import com.freakyfish.crtcamera.Guide
 import com.freakyfish.crtcamera.R
 import com.freakyfish.crtcamera.SoftFocus
@@ -32,6 +33,10 @@ internal class CameraPage(context: Context, private val actions: UiActions) : Pa
     private val kelvinRow = context.row()
     private val matchWhite = context.pill(text(R.string.white_match))
     private val whiteHelp = context.label(text(R.string.white_match_help))
+    private val fixColors: ToggleRow
+    private val colorRow = context.row()
+    private val colorHelp = context.label()
+    private val nextColor = context.pill("")
     private val guides: Choices<Guide>
 
     init {
@@ -91,6 +96,11 @@ internal class CameraPage(context: Context, private val actions: UiActions) : Pa
         kelvinRow.addView(matchWhite, params(WRAP, WRAP).apply { marginStart = dp(12) })
         add(kelvinRow)
         add(whiteHelp, top = 0)
+        fixColors = add(ToggleRow(context, text(R.string.fix_colors)) { actions.setFixColors(it) })
+        nextColor.setOnClickListener { actions.nextColor() }
+        colorRow.addView(colorHelp, params(0, WRAP, 1f))
+        colorRow.addView(nextColor, params(WRAP, WRAP).apply { marginStart = dp(12) })
+        add(colorRow)
 
         guides = Choices(
             text(R.string.guide),
@@ -146,6 +156,19 @@ internal class CameraPage(context: Context, private val actions: UiActions) : Pa
         kelvinRow.shown(manualWhite)
         whiteHelp.shown(manualWhite)
         matchWhite.enable(enabled.setup)
+        fixColors.render(state.fixColors, true)
+        colorRow.shown(state.fixColors)
+        nextColor.enable(enabled.setup)
+        nextColor.text = text(if (state.colorStep == null) R.string.colors_fit else R.string.colors_next)
+        colorHelp.text = text(
+            when (state.colorStep) {
+                null -> R.string.colors_help
+                ColorStep.WHITE -> R.string.colors_white
+                ColorStep.RED -> R.string.colors_red
+                ColorStep.GREEN -> R.string.colors_green
+                ColorStep.BLUE -> R.string.colors_blue
+            },
+        )
         kelvin.render(isoToFraction(state.kelvin, state.kelvinRange))
 
         guides.render(Guide.entries, state.guide.ordinal) { true }

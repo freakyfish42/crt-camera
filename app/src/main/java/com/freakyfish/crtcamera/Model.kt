@@ -71,4 +71,5 @@ data class SavedSetup(
     val isoAuto: Boolean = true,
     /** See [White]. */
     val whiteTint: Int = 0,
+    val screenColors: ScreenColors = ScreenColors.USUAL,
 )

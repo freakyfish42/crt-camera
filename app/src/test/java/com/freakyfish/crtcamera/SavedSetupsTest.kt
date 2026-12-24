@@ -9,6 +9,7 @@ class SavedSetupsTest {
     private val full = SavedSetup(
         "BeoVision 3-28", 49.7614, OutputRate.FPS_25, 320, WhiteBalance.MANUAL, 7250,
         Look(-0.1f, 0.2f, 0.3f, -0.4f, 0.5f, -0.6f, 0.7f, Phosphor.AMBER, 0.8f, 0.9f), LookPreset.VHS, isoAuto = false, whiteTint = -7,
+        screenColors = ScreenColors(listOf(1.1f, -0.1f, 0f, 0f, 1f, 0f, 0.02f, -0.12f, 1.1f)),
     )
     private val plain =
         SavedSetup("BVM", 60_000.0 / 1001, OutputRate.FPS_60, 100, WhiteBalance.AUTO, 6500, Look(), null)
