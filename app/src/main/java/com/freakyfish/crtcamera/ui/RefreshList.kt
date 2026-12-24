@@ -169,7 +169,7 @@ internal class RefreshList(
         showGroup(filter)
         // Saved setups stay in view. Without any, the rate in use is the best place to start.
         val chosen = rows.indexOfFirst { it is Row.Rate && sameRefresh(it.preset.hz, hz) }
-        if (chosen >= 0 && setups.isEmpty()) scrollTo(chosen)
+        if (chosen > TOP_ROWS && setups.isEmpty()) scrollTo(chosen)
     }
 
     private fun showGroup(index: Int) {
@@ -454,6 +454,8 @@ internal class RefreshList(
         const val ALL = 0
         const val SETUPS = 1
         const val FIRST_GROUP = 2
+        /** Rows that are in sight without scrolling, on top. */
+        const val TOP_ROWS = 8
         const val MAX_NAME = 40
     }
 }
