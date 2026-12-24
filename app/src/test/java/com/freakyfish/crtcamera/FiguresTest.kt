@@ -10,7 +10,7 @@ class FiguresTest {
 
     private fun kind(exposureNs: Long, intervalNs: Double, plan: FramePlan? = FramePlan(2, 20_000_000, 40_000_000), out: Int = 25) =
         describe(
-            CameraFigures(plan, 50.0, 100, exposureNs, exposureNs, intervalNs, 0, null, null, 0, 0.0, null),
+            CameraFigures(plan, 50.0, 100, exposureNs, exposureNs, intervalNs, 0, null, null, 0, 0.0, null, null),
             intervalNs,
             out,
         ).kind

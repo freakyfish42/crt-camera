@@ -181,6 +181,7 @@ class MainActivity : Activity(), UiActions {
             guide = pick(saved.getString("guide", null), Guide.entries) ?: Guide.NONE,
             crtModel = pick(saved.getString("crt", null), CrtModel.entries) ?: CrtModel.BEOVISION_3_28,
             kelvin = saved.getInt("kelvin", 6500),
+            softBlur = saved.getFloat("soft_blur", SoftFocus.USUAL_BLUR).coerceIn(0f, SoftFocus.MAX_BLUR),
             setups = setups.all(),
             isoRange = info.isoRange.lower..info.isoRange.upper,
             iso = saved.getInt("iso", FIRST_ISO).coerceIn(info.isoRange.lower, info.isoRange.upper),
@@ -203,6 +204,7 @@ class MainActivity : Activity(), UiActions {
         .putString("crt", state.crtModel.name)
         .putInt("kelvin", state.kelvin)
         .putInt("iso", state.iso)
+        .putFloat("soft_blur", state.softBlur)
         .apply()
 
     // endregion
@@ -258,6 +260,7 @@ class MainActivity : Activity(), UiActions {
                 focus = state.focus,
                 whiteBalance = state.whiteBalance,
                 kelvin = state.kelvin,
+                softBlur = state.softBlur,
             ),
         )
     }
@@ -613,6 +616,8 @@ class MainActivity : Activity(), UiActions {
         if (!on) camera?.autoFocus()
     }
     override fun setFocus(focus: Float) = change { copy(focus = focus) }
+
+    override fun setSoftBlur(blur: Float) = change { copy(softBlur = blur) }
 
     override fun setPeaking(on: Boolean) {
         update { copy(peaking = on) }

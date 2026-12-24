@@ -3,6 +3,7 @@ package com.freakyfish.crtcamera.ui
 import android.content.Context
 import com.freakyfish.crtcamera.Guide
 import com.freakyfish.crtcamera.R
+import com.freakyfish.crtcamera.SoftFocus
 import com.freakyfish.crtcamera.WhiteBalance
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -21,6 +22,8 @@ internal class CameraPage(context: Context, private val actions: UiActions) : Pa
     private val autoIso = context.pill(text(R.string.iso_auto))
     private val focusModes: Choices<Boolean>
     private val focus: SliderRow
+    private val soft: SliderRow
+    private val softHelp = context.label(text(R.string.soft_focus_help))
     private val peaking: ToggleRow
     private val whiteBalance: Choices<WhiteBalance>
     private val kelvin: SliderRow
@@ -46,6 +49,11 @@ internal class CameraPage(context: Context, private val actions: UiActions) : Pa
         add(LabeledRow(context, text(R.string.focus), focusModes.view))
         focus = SliderRow(context, text(R.string.focus_distance), format = ::focusText) { actions.setFocus(it) }
         add(focus)
+        soft = SliderRow(context, text(R.string.soft_focus), SoftFocus.USUAL_BLUR / SoftFocus.MAX_BLUR, ::softText) {
+            actions.setSoftBlur(it * SoftFocus.MAX_BLUR)
+        }
+        add(soft)
+        add(softHelp, top = 0)
 
         whiteBalance = Choices(
             text(R.string.white_balance),
@@ -95,6 +103,11 @@ internal class CameraPage(context: Context, private val actions: UiActions) : Pa
         else -> context.getString(R.string.percent, (fraction * 100).roundToInt())
     }
 
+    private fun softText(fraction: Float): String = when (val percent = (fraction * 100).roundToInt()) {
+        0 -> text(R.string.soft_focus_off)
+        else -> context.getString(R.string.percent, percent)
+    }
+
     override fun render(state: UiState, enabled: Enabled) {
         isoRange = state.isoRange
         iso.render(isoToFraction(state.iso, state.isoRange))
@@ -105,6 +118,9 @@ internal class CameraPage(context: Context, private val actions: UiActions) : Pa
         focusModes.render(FOCUS_MODES, if (state.manualFocus) 1 else if (state.focusPoint != null) -1 else 0) { true }
         focus.shown(state.manualFocus)
         focus.render(state.focus)
+        soft.shown(!state.manualFocus)
+        soft.render(state.softBlur / SoftFocus.MAX_BLUR)
+        softHelp.shown(!state.manualFocus && state.softBlur > 0 && state.focusPoint == null)
 
         if (state.kelvinRange != kelvinRange) {
             kelvinRange = state.kelvinRange

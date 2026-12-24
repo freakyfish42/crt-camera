@@ -8,6 +8,7 @@ import com.freakyfish.crtcamera.LookPreset
 import com.freakyfish.crtcamera.OutputRate
 import com.freakyfish.crtcamera.Resolution
 import com.freakyfish.crtcamera.SavedSetup
+import com.freakyfish.crtcamera.SoftFocus
 import com.freakyfish.crtcamera.WhiteBalance
 import com.freakyfish.crtcamera.geometry.Advice
 import com.freakyfish.crtcamera.geometry.CrtModel
@@ -44,6 +45,8 @@ data class UiState(
     val peaking: Boolean = false,
     /** Where the person tapped to focus and the lens is held, as parts of the upright preview's width and height. */
     val focusPoint: FocusPoint? = null,
+    /** How much a tap leaves the picture out of focus against moiré, in pixels. See [SoftFocus]. */
+    val softBlur: Float = SoftFocus.USUAL_BLUR,
     val guide: Guide = Guide.NONE,
     val whiteBalance: WhiteBalance = WhiteBalance.AUTO,
     /** Used with manual white balance. Higher makes the picture warmer. */
@@ -106,6 +109,7 @@ interface UiActions {
     fun autoIso()
     fun setZoom(zoom: Float)
     fun setManualFocus(on: Boolean)
+    fun setSoftBlur(blur: Float)
     fun setFocus(focus: Float)
     fun setPeaking(on: Boolean)
     fun setWhiteBalance(mode: WhiteBalance)

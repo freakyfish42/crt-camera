@@ -44,6 +44,7 @@ fun figuresText(f: CameraFigures): String {
         "Camera rate $fps fps, longest frame ${ms(f.longestIntervalNs)} ms, frames ${f.frames}",
         "Band error ${"%+.4f".format(Locale.US, f.bandError)} screens, corrections ${f.corrections}",
         "ISO ${f.iso ?: "?"}, sensor readout ${f.skewNs?.let(::ms) ?: "?"} ms, color gains ${f.whiteBalanceGains ?: "?"}",
+        "Lens ${f.focus ?: "?"}",
     ).joinToString("\n")
 }
 

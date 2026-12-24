@@ -42,6 +42,8 @@ data class CameraSettings(
     val focus: Float = 0f,
     val whiteBalance: WhiteBalance = WhiteBalance.AUTO,
     val kelvin: Int = 6500,
+    /** See [SoftFocus]. Used once a tap has found the sharpest point. */
+    val softBlur: Float = 0f,
 )
 
 /** What the camera did with the current settings. */
@@ -58,6 +60,7 @@ class CameraFigures(
     val corrections: Int,
     val bandError: Double,
     val whiteBalanceGains: String?,
+    val focus: String?,
 )
 
 /**
@@ -138,6 +141,10 @@ class CameraController(
     /** Counts the frames since the focus search began; null when none is going on. */
     private var tapFrames: Int? = null
     private var tapNumber = 0
+    /** The sharpest lens position in diopters that a tap found, to move off from. */
+    private var tapSharp: Float? = null
+    /** The width of the lens opening in millimeters; 0 until the camera has told. */
+    private var lensOpening = 0f
 
     /** Locking the automatic white balance before it has measured anything would keep a random color. */
     private var whiteMeasured = false
@@ -184,6 +191,7 @@ class CameraController(
             return@onCamera
         }
         tapArea = area
+        tapSharp = null
         tapNumber = number
         tapTrigger = null
         tapFrames = 0
@@ -207,6 +215,7 @@ class CameraController(
     private fun endTapFocus() {
         if (tapFrames != null) listener.onTapFocus(tapNumber, false)
         tapArea = null
+        tapSharp = null
         tapTrigger = null
         tapFrames = null
     }
@@ -225,6 +234,10 @@ class CameraController(
         }
         tapFrames = null
         listener.onTapFocus(tapNumber, sharp)
+        if (sharp && info.nearestFocus > 0) {
+            tapSharp = result[CaptureResult.LENS_FOCUS_DISTANCE]
+            if (settings.softBlur > 0) sendRepeating(countAfresh = false)
+        }
     }
 
     private fun followWhiteBalance(request: CaptureRequest, result: TotalCaptureResult) {
@@ -507,6 +520,8 @@ class CameraController(
             }
             val fixedFocus = when {
                 s.manualFocus -> s.focus * info.nearestFocus
+                s.softBlur > 0 && tapSharp != null ->
+                    SoftFocus.position(tapSharp ?: 0f, s.softBlur, info.focal * s.zoom, lensOpening, info.nearestFocus)
                 phase == Phase.DETECTING -> lastFocus?.times(info.nearestFocus)
                 else -> null
             }
@@ -550,6 +565,9 @@ class CameraController(
                 looseFrame = null
                 sendLooseMove()
             }
+            val length = result[CaptureResult.LENS_FOCAL_LENGTH]
+            val aperture = result[CaptureResult.LENS_APERTURE]
+            if (length != null && aperture != null && aperture > 0) lensOpening = length / aperture
             followTapFocus(request, result)
             followWhiteBalance(request, result)
             // Frames already on their way still belong to the previous settings.
@@ -600,6 +618,9 @@ class CameraController(
         corrections = corrections,
         bandError = hold.phaseError,
         whiteBalanceGains = gains,
+        focus = lastFocus?.let {
+            "at %.2f diopters, sharpest %.2f, opening %.2f mm".format(Locale.US, it * info.nearestFocus, tapSharp ?: Float.NaN, lensOpening)
+        },
     )
 
     // region Metering and measuring
