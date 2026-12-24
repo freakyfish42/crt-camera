@@ -84,6 +84,7 @@
     <string name="guide_none">Off</string>
     <string name="guide_grid">Grid</string>
     <string name="guide_screen">4:3</string>
+    <string name="guide_wide_screen">16:9</string>
     <string name="sound">Record sound</string>
     <string name="microphone">Microphone</string>
 

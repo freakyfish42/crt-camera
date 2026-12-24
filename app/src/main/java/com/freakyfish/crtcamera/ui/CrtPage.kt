@@ -34,6 +34,8 @@ internal class CrtPage(
     private val bandUp = context.iconButton(R.drawable.ic_up, text(R.string.band_up))
     private val bandDown = context.iconButton(R.drawable.ic_down, text(R.string.band_down))
 
+    private val geometry = context.pill(text(R.string.geometry_check))
+
     init {
         detect.setOnClickListener { actions.detect() }
         add(detect)
@@ -66,6 +68,8 @@ internal class CrtPage(
         repeatWhileHeld(bandUp) { actions.moveBand(-BAND_STEP) }
         repeatWhileHeld(bandDown) { actions.moveBand(BAND_STEP) }
         add(bandHold)
+        geometry.setOnClickListener { actions.checkGeometry() }
+        add(geometry, top = 8)
     }
 
     private fun buildMeasuring() {
@@ -129,5 +133,6 @@ internal class CrtPage(
         band.render(state.bandPosition, enabled.band)
         bandUp.enable(enabled.band)
         bandDown.enable(enabled.band)
+        geometry.enable(enabled.setup)
     }
 }

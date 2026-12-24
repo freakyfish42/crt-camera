@@ -93,6 +93,13 @@ class ScreenLayoutTest {
     }
 
     @Test
+    fun wideScreenGuideIsAsLongAsTheOtherOne() {
+        val picture = Box(0, 0, 900, 1600)
+        assertEquals(Box(112, 200, 787, 1400), screenGuide(picture, sideways = true, wide = true))
+        assertEquals(Box(0, 547, 900, 1053), screenGuide(picture, sideways = false, wide = true))
+    }
+
+    @Test
     fun touchesBecomePartsOfThePicture() {
         val picture = Box(100, -50, 300, 350)
         assertEquals(0.5f to 0.25f, touchInPicture(picture, 200f, 50f))

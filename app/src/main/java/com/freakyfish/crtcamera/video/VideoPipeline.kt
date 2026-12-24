@@ -16,6 +16,8 @@ import java.io.FileOutputStream
 import java.io.IOException
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import kotlin.math.max
+import kotlin.math.roundToInt
 
 /**
  * Takes the camera's frames and draws them, with the look, on the preview, into videos and into photos.
@@ -95,7 +97,7 @@ class VideoPipeline(
     private var lumaReadback: PixelReadback? = null
     private var lumaTimestamp = 0L
 
-    private class Photo(val picture: GlPicture, val readback: PixelReadback, val done: (String?, String?) -> Unit)
+    private class Photo(val picture: GlPicture, val readback: PixelReadback, val done: (Bitmap?) -> Unit)
 
     private val photos = mutableListOf<Photo>()
 
@@ -211,26 +213,38 @@ class VideoPipeline(
     }
 
     /** Saves the latest frame, turned clockwise by [orientationDegrees]. Gives the file's name or an error. */
-    fun takePhoto(orientationDegrees: Int, done: (fileName: String?, error: String?) -> Unit) {
+    fun takePhoto(orientationDegrees: Int, done: (fileName: String?, error: String?) -> Unit) =
+        fetch(orientationDegrees, longest = Int.MAX_VALUE, plain = false) { bitmap ->
+            if (bitmap == null) done(null, "The photo could not be taken.") else savePhoto(bitmap, done)
+        }
+
+    /** Gives the latest frame without the look, at most [longest] pixels long, or null. Answers on a thread that may be kept busy. */
+    fun grab(orientationDegrees: Int, longest: Int, done: (Bitmap?) -> Unit) = fetch(orientationDegrees, longest, plain = true, done)
+
+    private fun fetch(orientationDegrees: Int, longest: Int, plain: Boolean, done: (Bitmap?) -> Unit) {
         val accepted = gl.post {
             val renderer = renderer
-            if (renderer == null || !hasFrame || released) return@post done(null, "The camera has no picture yet.")
+            if (renderer == null || !hasFrame || released) return@post done(null)
             var picture: GlPicture? = null
             try {
                 val sideways = Math.floorMod(orientationDegrees, 180) != 0
-                val new = GlPicture(if (sideways) height else width, if (sideways) width else height, precise = false)
+                val shrink = (max(width, height).toFloat() / longest).coerceAtLeast(1f)
+                val w = (width / shrink).roundToInt()
+                val h = (height / shrink).roundToInt()
+                val new = GlPicture(if (sideways) h else w, if (sideways) w else h, precise = false)
                 picture = new
                 // OpenGL reads pixels from the bottom row up, a bitmap starts at the top.
                 val view = TextureMatrix.multiply(TextureMatrix.clockwise(orientationDegrees), TextureMatrix.FLIP_VERTICAL)
-                renderer.draw(view, Viewport(0, 0, new.width, new.height), new.framebuffer)
+                renderer.draw(view, Viewport(0, 0, new.width, new.height), new.framebuffer, plain = plain)
                 photos.add(Photo(new, PixelReadback(new), done))
                 gl.postDelayed(::fetchPhotos, 5)
             } catch (e: RuntimeException) {
+                Log.w(TAG, "Photo", e)
                 picture?.delete()
-                done(null, "The photo could not be taken: ${e.message}")
+                done(null)
             }
         }
-        if (!accepted) done(null, NOT_RUNNING)
+        if (!accepted) done(null)
     }
 
     /**
@@ -368,8 +382,8 @@ class VideoPipeline(
         }
         photo.readback.delete()
         photo.picture.delete()
-        val accepted = bitmap != null && worker.post { savePhoto(bitmap, photo.done) }
-        if (!accepted) photo.done(null, "The photo could not be taken.")
+        val accepted = bitmap != null && worker.post { photo.done(bitmap) }
+        if (!accepted) photo.done(null)
     }
 
     private fun savePhoto(bitmap: Bitmap, done: (String?, String?) -> Unit) {

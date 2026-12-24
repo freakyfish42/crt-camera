@@ -9,6 +9,9 @@ import com.freakyfish.crtcamera.OutputRate
 import com.freakyfish.crtcamera.Resolution
 import com.freakyfish.crtcamera.SavedSetup
 import com.freakyfish.crtcamera.WhiteBalance
+import com.freakyfish.crtcamera.geometry.Advice
+import com.freakyfish.crtcamera.geometry.CrtModel
+import com.freakyfish.crtcamera.geometry.GeometryReading
 import com.freakyfish.crtcamera.video.Codec
 
 /** Everything the screen shows. The screen holds no camera state of its own. */
@@ -60,12 +63,23 @@ data class UiState(
     /** True while a video is being closed or a photo saved; the shutter button is disabled. */
     val busy: Boolean = false,
     val recordedSeconds: Int = 0,
+    val crtModel: CrtModel = CrtModel.BEOVISION_3_28,
+    /** The geometry check, or null when it isn't open. */
+    val geometry: GeometryState? = null,
     /** One line on what the camera really does, e.g. "Shutter 16.683 ms, exact". */
     val status: String = "",
     /** True when [status] is a warning. */
     val warning: Boolean = false,
     /** Set when the camera can't run; covers the preview with this text and a button. */
     val blocker: Blocker? = null,
+)
+
+/** [reading] and [advice] are null when no grid was found, and before the first check is done. */
+data class GeometryState(
+    val model: CrtModel,
+    val checking: Boolean,
+    val reading: GeometryReading? = null,
+    val advice: Advice? = null,
 )
 
 data class FocusPoint(val x: Float, val y: Float, val state: FocusState)
@@ -97,6 +111,10 @@ interface UiActions {
     /** Focuses on a spot, given as parts of the upright preview's width and height, and stays there. */
     fun focusAt(x: Float, y: Float)
     fun setGuide(guide: Guide)
+    /** Reads the test grid in the picture and opens the result. */
+    fun checkGeometry()
+    fun setCrtModel(model: CrtModel)
+    fun closeGeometry()
     /** Keeps the current settings under [name], replacing a setup with the same name. */
     fun saveSetup(name: String)
     fun useSetup(setup: SavedSetup)

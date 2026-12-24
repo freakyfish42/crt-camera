@@ -173,7 +173,7 @@ internal class PictureOverlay(context: Context, private val onFocus: (Float, Flo
         when (guide) {
             Guide.NONE -> Unit
             Guide.GRID -> drawGrid(canvas)
-            Guide.SCREEN_4_3 -> drawScreen(canvas)
+            Guide.SCREEN_4_3, Guide.SCREEN_16_9 -> drawScreen(canvas)
         }
         if (guide != Guide.NONE) turn?.let { drawLevel(canvas, tilt(it, rotation)) }
         if (recording) {
@@ -206,7 +206,7 @@ internal class PictureOverlay(context: Context, private val onFocus: (Float, Flo
     }
 
     private fun drawScreen(canvas: Canvas) {
-        val box = screenGuide(picture, isSideways(rotation))
+        val box = screenGuide(picture, isSideways(rotation), wide = guide == Guide.SCREEN_16_9)
         val inset = dp(2).toFloat()
         outlined(LINE, dp(2).toFloat(), 1f) {
             canvas.drawRoundRect(

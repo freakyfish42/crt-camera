@@ -78,6 +78,7 @@ internal class CameraPage(context: Context, private val actions: UiActions) : Pa
                         Guide.NONE -> R.string.guide_none
                         Guide.GRID -> R.string.guide_grid
                         Guide.SCREEN_4_3 -> R.string.guide_screen
+                        Guide.SCREEN_16_9 -> R.string.guide_wide_screen
                     },
                 )
             },

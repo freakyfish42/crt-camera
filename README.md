@@ -11,13 +11,17 @@ A band shows up when the shutter is open for a different length of time than the
 - **Move band** shifts it out of sight. If you keep moving it the same way, the app takes that as a slightly wrong rate and trims it.
 - Over 110 presets for consoles, computers and monitors, with search. Your own screens can be saved with their rate, ISO, white balance and look.
 - Tap the picture to focus, or focus by hand. White balance can be automatic, locked or set in kelvin.
+- Framing guides for 4:3 and 16:9 screens.
+- Photos use the camera's largest size, up to 4K, with the same shutter as videos.
 - Videos have an exact frame rate. Camera frames are repeated or left out where needed, so sound stays in step.
+- **Check geometry** reads a crosshatch test pattern on the CRT and says what to change next, one control at a time. It knows the control names of the BeoVision 3-28, Sony BVM-D14H5 and Olympus OEV203, and says when it is good enough or doesn't get better any more. The set has to stand upright, because the phone uses gravity to know how it looks at the screen.
 - **Copy report** copies what the phone's camera can do and what it really did in each recording.
 
 ## Code
 
 - `sync/`: refresh detection, frame planning, band hold and frame rate conforming. Plain Kotlin, tested against a simulated CRT.
 - `video/`: draws camera frames with the look onto the preview, videos and photos. Records sound.
+- `geometry/`: finds a test grid, works out its errors and gives advice. Plain Kotlin, tested against drawn grids with known errors.
 - `ui/`: the screen. `UiApi.kt` is what it shows and what it can ask for.
 - `CameraController.kt` runs Camera2, and `MainActivity.kt` connects the parts.
 

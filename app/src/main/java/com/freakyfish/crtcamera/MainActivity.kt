@@ -22,6 +22,14 @@ import android.view.OrientationEventListener
 import android.view.Surface
 import android.view.TextureView
 import android.view.WindowManager
+import com.freakyfish.crtcamera.geometry.Advice
+import com.freakyfish.crtcamera.geometry.Advisor
+import com.freakyfish.crtcamera.geometry.CameraView
+import com.freakyfish.crtcamera.geometry.CrtModel
+import com.freakyfish.crtcamera.geometry.GeometryReading
+import com.freakyfish.crtcamera.geometry.readGeometry
+import com.freakyfish.crtcamera.geometry.readGravity
+import com.freakyfish.crtcamera.geometry.upInPicture
 import com.freakyfish.crtcamera.sync.Detection
 import com.freakyfish.crtcamera.sync.FrameConformer
 import com.freakyfish.crtcamera.sync.RefreshDetector
@@ -29,6 +37,7 @@ import com.freakyfish.crtcamera.ui.Blocker
 import com.freakyfish.crtcamera.ui.CameraScreen
 import com.freakyfish.crtcamera.ui.FocusPoint
 import com.freakyfish.crtcamera.ui.FocusState
+import com.freakyfish.crtcamera.ui.GeometryState
 import com.freakyfish.crtcamera.ui.UiActions
 import com.freakyfish.crtcamera.ui.UiState
 import com.freakyfish.crtcamera.video.Codec
@@ -63,6 +72,7 @@ class MainActivity : Activity(), UiActions {
     private var focusTaps = 0
     private var recordingSinceMs = 0L
     private var figures: CameraFigures? = null
+    private var advisor: Advisor? = null
     private var lastDetection = "not measured"
     private val finishedTests = mutableListOf<String>()
 
@@ -166,9 +176,11 @@ class MainActivity : Activity(), UiActions {
             availableRates = rates,
             resolution = resolution,
             resolutions = info.resolutions,
+            mode = pick(saved.getString("mode", null), CaptureMode.entries) ?: CaptureMode.VIDEO,
             codec = pick(saved.getString("codec", null), Codec.entries) ?: Codec.HEVC,
             sound = saved.getBoolean("sound", true),
             guide = pick(saved.getString("guide", null), Guide.entries) ?: Guide.NONE,
+            crtModel = pick(saved.getString("crt", null), CrtModel.entries) ?: CrtModel.BEOVISION_3_28,
             kelvin = saved.getInt("kelvin", 6500),
             setups = setups.all(),
             isoRange = info.isoRange.lower..info.isoRange.upper,
@@ -185,9 +197,11 @@ class MainActivity : Activity(), UiActions {
         .putBoolean("refresh_known", state.refreshKnown)
         .putString("rate", state.outputRate.name)
         .putString("resolution", state.resolution.name)
+        .putString("mode", state.mode.name)
         .putString("codec", state.codec.name)
         .putBoolean("sound", state.sound)
         .putString("guide", state.guide.name)
+        .putString("crt", state.crtModel.name)
         .putInt("kelvin", state.kelvin)
         .apply()
 
@@ -203,7 +217,8 @@ class MainActivity : Activity(), UiActions {
         }
         if (state.blocker?.button == getString(R.string.open_settings)) update { copy(blocker = null) }
         // The pipeline answers with onInputReady, which opens the camera.
-        pipeline.setInputSize(state.resolution.width, state.resolution.height)
+        val size = inputSize()
+        pipeline.setInputSize(size.width, size.height)
     }
 
     /** Only once the camera is allowed, because Android hides some of its properties before. */
@@ -226,12 +241,16 @@ class MainActivity : Activity(), UiActions {
         applyToCamera()
     }
 
+    /** Photos always get the most the camera gives; the chosen size is for videos. */
+    private fun inputSize(): Resolution =
+        if (state.mode == CaptureMode.PHOTO) state.resolutions.maxByOrNull { it.width } ?: state.resolution else state.resolution
+
     private fun applyToCamera() {
         camera?.apply(
             CameraSettings(
                 sync = state.sync,
                 outputRate = state.outputRate,
-                resolution = state.resolution,
+                resolution = inputSize(),
                 iso = state.iso,
                 zoom = state.zoom,
                 manualFocus = state.manualFocus,
@@ -448,6 +467,45 @@ class MainActivity : Activity(), UiActions {
         }
     }
 
+    // endregion
+
+    // region Geometry
+
+    override fun checkGeometry() {
+        if (state.busy || state.recording || state.blocker != null || state.detectProgress != null) return
+        update { copy(busy = true, geometry = (geometry ?: GeometryState(crtModel, checking = true)).copy(checking = true)) }
+        val degrees = deviceDegrees
+        readGravity(this) { gravity ->
+            val up = gravity?.let { upInPicture(it, degrees) }
+            val focal = (info?.focal ?: 0.68f) * state.zoom
+            pipeline.grab(((info?.sensorOrientation ?: 90) + degrees) % 360, GRID_PICTURE) { picture ->
+                val reading = picture?.let { readGeometry(it, CameraView(focal * maxOf(it.width, it.height), up)) }
+                runOnUiThread { showGeometry(reading) }
+            }
+        }
+    }
+
+    private fun showGeometry(reading: GeometryReading?) {
+        val advice = reading?.let { advisor().next(it.result) }
+        // It ends here, so whoever checks once more starts anew.
+        if (advice is Advice.AsGoodAsItGets) advisor = null
+        update { copy(busy = false, geometry = geometry?.copy(checking = false, reading = reading, advice = advice)) }
+    }
+
+    private fun advisor() = advisor?.takeIf { it.model == state.crtModel } ?: Advisor(state.crtModel).also { advisor = it }
+
+    override fun setCrtModel(model: CrtModel) {
+        update { copy(crtModel = model, geometry = geometry?.copy(model = model)) }
+        val reading = state.geometry?.reading ?: return
+        showGeometry(reading)
+    }
+
+    override fun closeGeometry() = update { copy(geometry = null) }
+
+    // endregion
+
+    // region Microphones
+
     private fun audio() = getSystemService(AudioManager::class.java)
 
     private val microphoneWatcher = object : AudioDeviceCallback() {
@@ -532,7 +590,11 @@ class MainActivity : Activity(), UiActions {
     }
 
     override fun setCodec(codec: Codec) = update { copy(codec = codec) }
-    override fun setMode(mode: CaptureMode) = update { copy(mode = mode) }
+    override fun setMode(mode: CaptureMode) {
+        val before = inputSize()
+        change { copy(mode = mode) }
+        if (inputSize() != before) startCamera()
+    }
     override fun setIso(iso: Int) {
         dropMetering()
         change { copy(iso = iso) }
@@ -659,11 +721,13 @@ class MainActivity : Activity(), UiActions {
         }
         appendLine("Detection (${RefreshDetector.STEPS.size} steps): $lastDetection")
         finishedTests.forEach { appendLine().appendLine(it) }
-        appendLine().appendLine("Now: ${state.resolution.label} ${state.outputRate.fps} fps, zoom ${state.zoom}")
+        appendLine().appendLine("Now: ${state.mode.name.lowercase()}, ${inputSize().label} ${state.outputRate.fps} fps, zoom ${state.zoom}")
         append(figures?.let(::figuresText) ?: "no figures")
     }
 
     private companion object {
+        /** Plenty for lines a few pixels wide, and still quick to read. */
+        const val GRID_PICTURE = 1920
         const val MIN_KELVIN = 2500
         const val MAX_KELVIN = 10_000
     }

@@ -111,10 +111,16 @@ fun pictureBesidePanel(preview: Box, free: Box, sideways: Boolean): Box {
     return Box(left, top, left + w, top + h)
 }
 
-/** A 4:3 screen that fills the picture, standing the way the phone is held. */
-fun screenGuide(picture: Box, sideways: Boolean): Box {
-    val w = if (sideways) min(picture.width, picture.height * 3 / 4) else min(picture.width, picture.height * 4 / 3)
-    val h = if (sideways) w * 4 / 3 else w * 3 / 4
+/**
+ * A 4:3 screen that fills the picture, standing the way the phone is held. A [wide] one is 16:9 and just as
+ * long, because at full size it would lie on the picture's edges and under the buttons.
+ */
+fun screenGuide(picture: Box, sideways: Boolean, wide: Boolean = false): Box {
+    val full = if (sideways) min(picture.width, picture.height * 3 / 4) else min(picture.width, picture.height * 4 / 3)
+    val length = if (sideways) full * 4 / 3 else full
+    val across = if (wide) length * 9 / 16 else length * 3 / 4
+    val w = if (sideways) across else length
+    val h = if (sideways) length else across
     val left = picture.left + (picture.width - w) / 2
     val top = picture.top + (picture.height - h) / 2
     return Box(left, top, left + w, top + h)

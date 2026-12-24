@@ -85,6 +85,8 @@ class CameraScreen(context: Context, private val actions: UiActions) : FrameLayo
         onDelete = actions::deleteSetup,
     )
 
+    private val geometry = GeometryScreen(context, actions)
+
     private val bar = context.row()
     private val shutter = ShutterButton(context)
     private val video = context.iconButton(R.drawable.ic_video, context.getString(R.string.mode_video))
@@ -94,7 +96,7 @@ class CameraScreen(context: Context, private val actions: UiActions) : FrameLayo
     private val zoomRow = context.row()
     private val zooms = zoomChoices(context, actions, zoomRow)
 
-    private val turned = listOf(status, strip, panel, messageArea, blocker, refreshList)
+    private val turned = listOf(status, strip, panel, messageArea, blocker, refreshList, geometry)
     private val hideMessage = Runnable { message.animate().alpha(0f).setDuration(FADE_MS) }
     private var backCallback: Any? = null
 
@@ -116,6 +118,8 @@ class CameraScreen(context: Context, private val actions: UiActions) : FrameLayo
         addView(zoomRow, indexOfChild(messageArea))
         refreshList.visibility = GONE
         addView(refreshList)
+        geometry.visibility = GONE
+        addView(geometry)
         orderForScreenReaders()
         openTab(null)
         render(UiState())
@@ -258,6 +262,8 @@ class CameraScreen(context: Context, private val actions: UiActions) : FrameLayo
             blockerButton.shown(it.button != null)
         }
         refreshList.render(state)
+        state.geometry?.let(geometry::render)
+        geometry.shown(state.geometry != null && state.blocker == null)
         if (!enabled.rates || state.blocker != null) closeRefreshList()
         showParts()
     }
@@ -335,6 +341,7 @@ class CameraScreen(context: Context, private val actions: UiActions) : FrameLayo
     /** Goes back one step within the screen. For the back button before Android 13; later it works by itself. */
     fun back(): Boolean {
         when {
+            geometry.visibility == VISIBLE -> actions.closeGeometry()
             refreshList.visibility == VISIBLE -> closeRefreshList()
             openTab != null -> openTab(null)
             // Leaving would end the video.
@@ -367,7 +374,7 @@ class CameraScreen(context: Context, private val actions: UiActions) : FrameLayo
     }
 
     private fun catchBack(
-        on: Boolean = refreshList.visibility == VISIBLE || openTab != null || state?.recording == true,
+        on: Boolean = geometry.visibility == VISIBLE || refreshList.visibility == VISIBLE || openTab != null || state?.recording == true,
     ) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU || on == (backCallback != null)) return
         val dispatcher = findOnBackInvokedDispatcher() ?: return
@@ -401,7 +408,7 @@ class CameraScreen(context: Context, private val actions: UiActions) : FrameLayo
 
     /** Keeps screen readers away from what lies under a full-screen view. */
     private fun hideCovered() {
-        val list = refreshList.visibility == VISIBLE
+        val list = refreshList.visibility == VISIBLE || geometry.visibility == VISIBLE
         for (view in listOf(overlay, status, strip, zoomRow, messageArea, panel, bar)) {
             val value = when {
                 list -> IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
@@ -486,6 +493,7 @@ class CameraScreen(context: Context, private val actions: UiActions) : FrameLayo
 
         pad(bar, Edges(insets.left, 0, insets.right, insets.bottom))
         pad(refreshList, edgesAsHeld(insets, laidOutRotation))
+        pad(geometry, edgesAsHeld(insets, laidOutRotation))
         val margin = dp(32)
         val blockerInsets = edgesAsHeld(insets.copy(bottom = 0), laidOutRotation)
         pad(blocker, Edges(blockerInsets.left + margin, blockerInsets.top, blockerInsets.right + margin, blockerInsets.bottom))
@@ -496,6 +504,7 @@ class CameraScreen(context: Context, private val actions: UiActions) : FrameLayo
         measure(zoomRow, boxes.zoom, false)
         measure(panel, boxes.panel, sideways)
         measure(refreshList, Box(0, 0, width, height), sideways)
+        measure(geometry, Box(0, 0, width, height), sideways)
         measure(blocker, Box(0, 0, width, boxes.bar.top), sideways)
         val statusLength = if (sideways) boxes.top.height else boxes.top.width
         status.measure(exactly(statusLength), MeasureSpec.makeMeasureSpec(width / 2, MeasureSpec.AT_MOST))
@@ -527,6 +536,7 @@ class CameraScreen(context: Context, private val actions: UiActions) : FrameLayo
         place(zoomRow, boxes.zoom)
         place(panel, boxes.panel)
         place(refreshList, Box(0, 0, width, height))
+        place(geometry, Box(0, 0, width, height))
         place(blocker, Box(0, 0, width, boxes.bar.top))
         place(status, statusBox(boxes.top, statusThickness(), laidOutRotation))
         place(messageArea, messageBox(boxes.free, statusThickness(), laidOutRotation))

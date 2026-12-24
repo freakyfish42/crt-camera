@@ -43,6 +43,9 @@ class CameraInfo private constructor(val id: String, characteristics: CameraChar
     private val afModes: Set<Int> =
         characteristics[CameraCharacteristics.CONTROL_AF_AVAILABLE_MODES]?.toSet().orEmpty()
 
+    /** The focal length without zoom, as a part of the picture's longer side. */
+    val focal: Float
+
     val zooms: List<Float>
     val resolutions: List<Resolution>
 
@@ -52,6 +55,10 @@ class CameraInfo private constructor(val id: String, characteristics: CameraChar
     private val maxFps: Map<Resolution, Double>
 
     init {
+        val lens = characteristics[CameraCharacteristics.LENS_INFO_AVAILABLE_FOCAL_LENGTHS]?.firstOrNull()
+        val sensor = characteristics[CameraCharacteristics.SENSOR_INFO_PHYSICAL_SIZE]
+        // Without these, the usual 24 mm of a phone's main camera.
+        focal = if (lens != null && sensor != null && sensor.width > 0) lens / sensor.width else 0.68f
         val zoomRange = characteristics[CameraCharacteristics.CONTROL_ZOOM_RATIO_RANGE] ?: Range(1f, 1f)
         zooms = buildList {
             if (zoomRange.lower < 0.95f) add(maxOf(zoomRange.lower, 0.5f))

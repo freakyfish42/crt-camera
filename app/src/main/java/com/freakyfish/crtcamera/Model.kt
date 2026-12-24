@@ -52,7 +52,7 @@ data class RefreshPreset(val label: String, val hz: Double)
 enum class WhiteBalance { AUTO, LOCKED, MANUAL }
 
 /** Lines drawn over the preview only, to help frame the screen. */
-enum class Guide { NONE, GRID, SCREEN_4_3 }
+enum class Guide { NONE, GRID, SCREEN_4_3, SCREEN_16_9 }
 
 /** Everything worth keeping for filming one particular screen again. */
 data class SavedSetup(

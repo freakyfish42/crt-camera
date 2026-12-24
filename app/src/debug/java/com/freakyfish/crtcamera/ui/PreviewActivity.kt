@@ -18,6 +18,7 @@ import com.freakyfish.crtcamera.OutputRate
 import com.freakyfish.crtcamera.Resolution
 import com.freakyfish.crtcamera.SavedSetup
 import com.freakyfish.crtcamera.WhiteBalance
+import com.freakyfish.crtcamera.geometry.CrtModel
 import com.freakyfish.crtcamera.video.Codec
 import kotlin.math.abs
 import kotlin.math.sin
@@ -29,7 +30,7 @@ import kotlin.math.sin
  *         --ei tab 1 --ei rotation 270 --es state recording
  *
  * tab: 0 CRT, 1 Camera, 2 Look, 3 Video, -1 closed. rotation: 0, 90, 180, 270.
- * state: idle, detecting, detected, failed, recording, blocked. guide: NONE, GRID, SCREEN_4_3.
+ * state: idle, detecting, detected, failed, recording, blocked. guide: NONE, GRID, SCREEN_4_3, SCREEN_16_9.
  * --ez presets true opens the list of refresh rates.
  * --ez still true stops the moving sound level, for tools that wait until the screen is idle.
  */
@@ -126,6 +127,9 @@ class PreviewActivity : Activity(), UiActions {
     }
 
     override fun setGuide(guide: Guide) = update { copy(guide = guide) }
+    override fun checkGeometry() = update { copy(geometry = GeometryState(crtModel, checking = false)) }
+    override fun setCrtModel(model: CrtModel) = update { copy(crtModel = model, geometry = geometry?.copy(model = model)) }
+    override fun closeGeometry() = update { copy(geometry = null) }
     override fun saveSetup(name: String) = update {
         copy(setups = setups.filter { it.name != name } + SavedSetup(name, refreshHz, outputRate, iso, whiteBalance, kelvin, look, preset))
     }
