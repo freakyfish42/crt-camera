@@ -10,6 +10,7 @@ A band shows up when the shutter is open for a different length of time than the
 - **Hold band still** makes each camera frame last a whole number of refreshes and corrects small drifts, so a leftover band stays where it is parked.
 - **Move band** shifts it out of sight. If you keep moving it the same way, the app takes that as a slightly wrong rate and trims it.
 - Over 110 presets for consoles, computers and monitors, with search. Your own screens can be saved with their rate, ISO, white balance and look.
+- The automatic ISO goes by the picture on the CRT, not the dark room around it, so bright parts keep their color. It holds still while recording.
 - Tap the picture to focus, or focus by hand. White balance can be automatic, locked or set in kelvin.
 - Framing guides for 4:3 and 16:9 screens.
 - Photos use the camera's largest size, up to 4K, with the same shutter as videos.

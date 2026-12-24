@@ -38,6 +38,7 @@ internal fun encodeSetups(setups: List<SavedSetup>): String = setups.joinToStrin
         "hz" to setup.refreshHz,
         "rate" to setup.outputRate.name,
         "iso" to setup.iso,
+        "autoiso" to setup.isoAuto,
         "wb" to setup.whiteBalance.name,
         "kelvin" to setup.kelvin,
         "brightness" to look.brightness,
@@ -85,6 +86,8 @@ private fun decodeSetup(line: String): SavedSetup? {
             soften = amount("soften"),
         ),
         preset = fields["preset"].toEnum<LookPreset>(),
+        // Setups from before 0.6 have an ISO that was measured on the whole room, which is too bright.
+        isoAuto = fields["autoiso"] != "false",
     )
 }
 

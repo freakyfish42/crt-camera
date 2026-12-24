@@ -33,6 +33,7 @@ data class UiState(
     val codec: Codec = Codec.HEVC,
     val mode: CaptureMode = CaptureMode.VIDEO,
     val iso: Int = 200,
+    val isoAuto: Boolean = true,
     val isoRange: IntRange = 100..1600,
     /** Zoom steps such as 0.5, 1 and 5. */
     val zooms: List<Float> = listOf(1f),
@@ -101,6 +102,7 @@ interface UiActions {
     fun setCodec(codec: Codec)
     fun setMode(mode: CaptureMode)
     fun setIso(iso: Int)
+    /** Turns the automatic ISO on or off. */
     fun autoIso()
     fun setZoom(zoom: Float)
     fun setManualFocus(on: Boolean)

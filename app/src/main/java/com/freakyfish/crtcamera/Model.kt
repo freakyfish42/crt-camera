@@ -64,4 +64,6 @@ data class SavedSetup(
     val kelvin: Int,
     val look: Look,
     val preset: LookPreset?,
+    /** Whether [iso] is only where the automatic ISO starts. */
+    val isoAuto: Boolean = true,
 )

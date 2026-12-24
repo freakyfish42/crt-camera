@@ -65,10 +65,9 @@ class MainActivity : Activity(), UiActions {
     private var deviceDegrees = 0
     private var resumed = false
     private var askedForPermission = false
-    private var needsMetering = true
-    private var metering = false
-    /** Metering that was broken off still answers once. */
-    private var skipMetered = false
+    private var autoIso: AutoIso? = null
+    private var isoFigures = 0
+    private var isoPending = false
     private var focusTaps = 0
     private var recordingSinceMs = 0L
     private var figures: CameraFigures? = null
@@ -184,7 +183,7 @@ class MainActivity : Activity(), UiActions {
             kelvin = saved.getInt("kelvin", 6500),
             setups = setups.all(),
             isoRange = info.isoRange.lower..info.isoRange.upper,
-            iso = 200.coerceIn(info.isoRange.lower, info.isoRange.upper),
+            iso = saved.getInt("iso", FIRST_ISO).coerceIn(info.isoRange.lower, info.isoRange.upper),
             zooms = info.zooms,
             blocker = if (info.manualSensor) null else Blocker(getString(R.string.no_manual_shutter), getString(R.string.try_anyway)),
         )
@@ -203,6 +202,7 @@ class MainActivity : Activity(), UiActions {
         .putString("guide", state.guide.name)
         .putString("crt", state.crtModel.name)
         .putInt("kelvin", state.kelvin)
+        .putInt("iso", state.iso)
         .apply()
 
     // endregion
@@ -236,6 +236,7 @@ class MainActivity : Activity(), UiActions {
                 kelvin = if (kelvins != null) kelvin.coerceIn(kelvins) else kelvin,
             )
         }
+        autoIso = AutoIso(found.isoRange.lower..found.isoRange.upper)
         pipeline.timestampsAreBoottime = found.timestampsAreBoottime
         camera = CameraController(this, found, cameraListener).also { it.setRefresh(state.refreshHz) }
         applyToCamera()
@@ -285,25 +286,10 @@ class MainActivity : Activity(), UiActions {
         override fun onFigures(figures: CameraFigures) = runOnUiThread {
             if (state.blocker?.button == getString(R.string.try_again)) update { copy(blocker = null) }
             showFigures(figures)
-            if (needsMetering && state.sync) meterIso()
+            followIso()
         }
 
         override fun onRefreshLearned(hz: Double) = runOnUiThread { update { copy(refreshHz = hz) } }
-
-        override fun onIsoMetered(iso: Int?) = runOnUiThread {
-            if (skipMetered) {
-                skipMetered = false
-                return@runOnUiThread
-            }
-            if (metering) {
-                metering = false
-                update { copy(busy = false) }
-            }
-            if (iso != null) {
-                needsMetering = false
-                change { copy(iso = iso) }
-            }
-        }
 
         override fun onFocusTaken(focus: Float) = runOnUiThread { update { copy(focus = focus) } }
 
@@ -329,22 +315,27 @@ class MainActivity : Activity(), UiActions {
         override fun onError(message: String) = runOnUiThread { screen.showMessage(message) }
     }
 
-    /** The shutter button waits, as the picture has bands while the exposure is automatic. */
-    private fun meterIso() {
-        if (state.recording || state.busy) return
-        metering = true
-        update { copy(busy = true) }
-        camera?.meterIso()
-    }
-
-    /** For when the person sets the ISO in another way. */
-    private fun dropMetering() {
-        needsMetering = false
-        if (!metering) return
-        metering = false
-        skipMetered = true
-        update { copy(busy = false) }
-        camera?.cancelMetering()
+    /** The camera gives figures about four times a second, and a new ISO takes a moment to reach the picture. */
+    private fun followIso() {
+        val auto = autoIso ?: return
+        if (!state.isoAuto || !state.sync || state.recording || state.busy || state.detectProgress != null || isoPending) return
+        if (++isoFigures < 2) return
+        isoPending = true
+        pipeline.grab(0, ISO_PICTURE) { picture ->
+            val pixels = picture?.let { bitmap ->
+                IntArray(bitmap.width * bitmap.height).also { bitmap.getPixels(it, 0, bitmap.width, 0, 0, bitmap.width, bitmap.height) }
+            }
+            runOnUiThread {
+                isoPending = false
+                // The person may have set the ISO or started recording in the meantime.
+                if (pixels == null || !state.isoAuto || state.recording || state.busy) return@runOnUiThread
+                val iso = auto.next(state.iso, pixels)
+                if (iso != state.iso) {
+                    isoFigures = 0
+                    change { copy(iso = iso) }
+                }
+            }
+        }
     }
 
     private fun showDetection(detection: Detection?, cancelled: Boolean) {
@@ -367,10 +358,12 @@ class MainActivity : Activity(), UiActions {
         val interval = new.meanIntervalNs
         if (interval == null || new.frames < 10) return
         val line = describe(new, interval, state.outputRate.fps)
+        val tooBright = line.kind == StatusKind.EXACT && state.isoAuto && autoIso?.tooBright == true
         val text = when (line.kind) {
             StatusKind.AUTO -> getString(R.string.status_auto)
             StatusKind.EXACT ->
-                if (state.refreshKnown) formatted(R.string.status_exact, line.exposureMs, line.fps)
+                if (tooBright) getString(R.string.status_too_bright)
+                else if (state.refreshKnown) formatted(R.string.status_exact, line.exposureMs, line.fps)
                 else formatted(R.string.status_unmeasured, state.refreshHz)
             StatusKind.SHUTTER_OFF -> formatted(R.string.status_shutter_off, line.exposureMs, line.mismatchPercent)
             StatusKind.TOO_SLOW -> formatted(R.string.status_too_slow, line.fps)
@@ -380,7 +373,7 @@ class MainActivity : Activity(), UiActions {
         update {
             copy(
                 status = text,
-                warning = line.kind != StatusKind.EXACT && line.kind != StatusKind.AUTO,
+                warning = tooBright || line.kind != StatusKind.EXACT && line.kind != StatusKind.AUTO,
                 recordedSeconds = if (recording) seconds else 0,
             )
         }
@@ -603,12 +596,15 @@ class MainActivity : Activity(), UiActions {
         if (inputSize() != before) startCamera()
     }
     override fun setIso(iso: Int) {
-        dropMetering()
-        change { copy(iso = iso) }
+        autoIso?.reset()
+        change { copy(iso = iso, isoAuto = false) }
     }
 
     override fun autoIso() {
-        if (state.recording) screen.showMessage(getString(R.string.not_while_recording)) else meterIso()
+        when {
+            state.recording -> screen.showMessage(getString(R.string.not_while_recording))
+            else -> update { copy(isoAuto = !isoAuto) }
+        }
     }
 
     override fun setZoom(zoom: Float) = change { copy(zoom = zoom, focusPoint = null) }
@@ -635,6 +631,7 @@ class MainActivity : Activity(), UiActions {
     override fun saveSetup(name: String) {
         val setup = SavedSetup(
             name, state.refreshHz, state.outputRate, state.iso, state.whiteBalance, state.kelvin, state.look, state.preset,
+            state.isoAuto,
         )
         val all = setups.save(setup)
         update { copy(setups = all) }
@@ -643,13 +640,13 @@ class MainActivity : Activity(), UiActions {
 
     override fun useSetup(setup: SavedSetup) {
         if (state.recording) return screen.showMessage(getString(R.string.not_while_recording))
-        dropMetering() // The setup brings its own ISO.
         setRefresh(setup.refreshHz)
         change {
             copy(
                 sync = true,
                 outputRate = setup.outputRate.takeIf { it in availableRates } ?: outputRate,
                 iso = setup.iso.coerceIn(isoRange),
+                isoAuto = setup.isoAuto,
                 whiteBalance = setup.whiteBalance.takeIf { it != WhiteBalance.MANUAL || manualWhiteBalance } ?: WhiteBalance.AUTO,
                 kelvin = setup.kelvin.coerceIn(kelvinRange),
             )
@@ -735,6 +732,8 @@ class MainActivity : Activity(), UiActions {
     private companion object {
         /** Plenty for lines a few pixels wide, and still quick to read. */
         const val GRID_PICTURE = 1920
+        const val ISO_PICTURE = 320
+        const val FIRST_ISO = 100
         const val MIN_KELVIN = 2500
         const val MAX_KELVIN = 10_000
     }

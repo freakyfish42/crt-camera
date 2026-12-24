@@ -14,6 +14,7 @@
     <string name="try_anyway">Try anyway</string>
     <string name="try_again">Try again</string>
     <string name="status_auto">Sync off, automatic shutter</string>
+    <string name="status_too_bright">Colors burn out at the lowest ISO. Lower the contrast on the CRT.</string>
     <string name="status_exact">In sync, %1$.3f ms at %2$.2f fps</string>
     <string name="status_unmeasured">Set for %1$.2f Hz. Tap Detect to match your screen.</string>
     <string name="status_shutter_off">A band can show: shutter %1$.3f ms is %2$+.1f%% off</string>

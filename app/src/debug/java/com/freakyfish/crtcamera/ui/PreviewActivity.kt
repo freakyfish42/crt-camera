@@ -108,8 +108,8 @@ class PreviewActivity : Activity(), UiActions {
     override fun setResolution(resolution: Resolution) = update { copy(resolution = resolution) }
     override fun setCodec(codec: Codec) = update { copy(codec = codec) }
     override fun setMode(mode: CaptureMode) = update { copy(mode = mode) }
-    override fun setIso(iso: Int) = update { copy(iso = iso) }
-    override fun autoIso() = update { copy(iso = 400) }
+    override fun setIso(iso: Int) = update { copy(iso = iso, isoAuto = false) }
+    override fun autoIso() = update { copy(isoAuto = !isoAuto) }
     override fun setZoom(zoom: Float) = update { copy(zoom = zoom) }
     override fun setManualFocus(on: Boolean) = update { copy(manualFocus = on) }
     override fun setFocus(focus: Float) = update { copy(focus = focus) }
@@ -132,11 +132,11 @@ class PreviewActivity : Activity(), UiActions {
     override fun skipGeometryStep() = screen.showMessage("Skips this control")
     override fun closeGeometry() = update { copy(geometry = null) }
     override fun saveSetup(name: String) = update {
-        copy(setups = setups.filter { it.name != name } + SavedSetup(name, refreshHz, outputRate, iso, whiteBalance, kelvin, look, preset))
+        copy(setups = setups.filter { it.name != name } + SavedSetup(name, refreshHz, outputRate, iso, whiteBalance, kelvin, look, preset, isoAuto))
     }
     override fun useSetup(setup: SavedSetup) = update {
         copy(
-            refreshHz = setup.refreshHz, outputRate = setup.outputRate, iso = setup.iso, whiteBalance = setup.whiteBalance,
+            refreshHz = setup.refreshHz, outputRate = setup.outputRate, iso = setup.iso, isoAuto = setup.isoAuto, whiteBalance = setup.whiteBalance,
             kelvin = setup.kelvin, look = setup.look, preset = setup.preset,
         )
     }

@@ -100,6 +100,7 @@ internal class CameraPage(context: Context, private val actions: UiActions) : Pa
         iso.render(isoToFraction(state.iso, state.isoRange))
         iso.enable(enabled.iso)
         autoIso.enable(enabled.autoIso)
+        autoIso.isSelected = state.isoAuto
         // After a tap the lens is held, so neither fits; picking Auto lets it go.
         focusModes.render(FOCUS_MODES, if (state.manualFocus) 1 else if (state.focusPoint != null) -1 else 0) { true }
         focus.shown(state.manualFocus)

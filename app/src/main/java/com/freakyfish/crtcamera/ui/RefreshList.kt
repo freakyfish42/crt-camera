@@ -445,7 +445,8 @@ internal class RefreshList(
     }
 
     private fun describe(setup: SavedSetup): String {
-        val text = context.getString(R.string.setup_details, formatHz(setup.refreshHz, 2), setup.outputRate.fps, setup.iso)
+        val iso = if (setup.isoAuto) context.getString(R.string.iso_auto) else setup.iso.toString()
+        val text = context.getString(R.string.setup_details, formatHz(setup.refreshHz, 2), setup.outputRate.fps, iso)
         val look = setup.preset?.takeIf { it != LookPreset.NATURAL } ?: return text
         return context.getString(R.string.setup_details_look, text, look.label)
     }

@@ -74,8 +74,6 @@ class CameraController(
         fun onFigures(figures: CameraFigures)
         /** The rate was corrected after the person kept moving the band the same way. */
         fun onRefreshLearned(hz: Double)
-        /** Metering is over; [iso] is null when it was broken off. */
-        fun onIsoMetered(iso: Int?)
         /** Where the automatic focus stands, 0..1, when switching to manual focus. */
         fun onFocusTaken(focus: Float)
         /** [number] is the one given to [focusAt]. */
@@ -111,8 +109,6 @@ class CameraController(
     private var pendingSession: CameraCaptureSession.StateCallback? = null
 
     private var phase = Phase.NORMAL
-    /** What metering leads to: measuring the refresh rate, or only setting the ISO. */
-    private var detectAfterMetering = false
     /** Exposure time times ISO that the automatic exposure settled on. */
     private var meteredProduct: Double? = null
     private val meterReadings = ArrayDeque<Double>()
@@ -275,22 +271,6 @@ class CameraController(
 
     fun figures(done: (CameraFigures) -> Unit) = onCamera { done(currentFigures()) }
 
-    /** Lets the automatic exposure look at the scene for a moment and takes the ISO from that. */
-    fun meterIso() = onCamera {
-        if (phase != Phase.NORMAL || session == null || recording) {
-            listener.onIsoMetered(null)
-            return@onCamera
-        }
-        startMetering(thenDetect = false)
-    }
-
-    /** Keeps the ISO as it is. [Listener.onIsoMetered] still answers, unless metering was over already. */
-    fun cancelMetering() = onCamera {
-        if (phase != Phase.METERING || detector != null) return@onCamera
-        endMeasuring(cancelled = true)
-        sendOrRestart(countAfresh = true)
-    }
-
     fun detect() = onCamera {
         if (phase != Phase.NORMAL) endMeasuring(cancelled = true)
         if (device == null || info.analysisSize == null) {
@@ -298,7 +278,6 @@ class CameraController(
             return@onCamera
         }
         detector = RefreshDetector()
-        detectAfterMetering = true
         phase = Phase.METERING
         listener.onDetectProgress(0f)
         startSession()
@@ -421,7 +400,7 @@ class CameraController(
             override fun onConfigured(newSession: CameraCaptureSession) {
                 if (device !== camera || pendingSession !== this) return
                 session = newSession
-                if (phase == Phase.METERING) startMetering(detectAfterMetering) else sendRepeating(countAfresh = true)
+                if (phase == Phase.METERING) startMetering() else sendRepeating(countAfresh = true)
             }
 
             override fun onConfigureFailed(failed: CameraCaptureSession) {
@@ -625,9 +604,9 @@ class CameraController(
 
     // region Metering and measuring
 
-    private fun startMetering(thenDetect: Boolean) {
+    /** Detecting needs to know how bright the scene is, to make up for its short shutter. */
+    private fun startMetering() {
         phase = Phase.METERING
-        detectAfterMetering = thenDetect
         meterReadings.clear()
         sendRepeating(countAfresh = true)
     }
@@ -645,19 +624,10 @@ class CameraController(
         if (stats.frames < METER_MAX_FRAMES && !(settled && stats.frames >= METER_MIN_FRAMES)) return
         // A CRT makes the exposure flicker, so a single frame isn't to be trusted.
         if (meterReadings.isNotEmpty()) meteredProduct = meterReadings.sorted()[meterReadings.size / 2]
-        val metered = isoFor(plan.exposureNs)
-        if (metered != null) settings = settings.copy(iso = metered)
-        if (detectAfterMetering) {
-            phase = Phase.DETECTING
-            detectStartNs = null
-            frameLengthsMs.clear()
-            startDetectStep(0)
-        } else {
-            phase = Phase.NORMAL
-            // Settings may have changed in the meantime.
-            sendOrRestart(countAfresh = true)
-        }
-        listener.onIsoMetered(metered)
+        phase = Phase.DETECTING
+        detectStartNs = null
+        frameLengthsMs.clear()
+        startDetectStep(0)
     }
 
     private fun startDetectStep(index: Int) {
@@ -705,11 +675,8 @@ class CameraController(
 
     private fun endMeasuring(cancelled: Boolean) {
         val wasDetecting = detector != null
-        val wasMetering = phase == Phase.METERING
         detector = null
         phase = Phase.NORMAL
-        detectAfterMetering = false
-        if (wasMetering) listener.onIsoMetered(null)
         if (wasDetecting) listener.onDetected(null, cancelled, emptyList())
     }
 
