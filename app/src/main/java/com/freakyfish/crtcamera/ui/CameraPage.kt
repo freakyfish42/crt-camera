@@ -23,6 +23,8 @@ internal class CameraPage(context: Context, private val actions: UiActions) : Pa
     private val focusModes: Choices<Boolean>
     private val focus: SliderRow
     private val soft: SliderRow
+    private val softRow = context.row()
+    private val softAuto = context.pill(text(R.string.iso_auto))
     private val softHelp = context.label(text(R.string.soft_focus_help))
     private val peaking: ToggleRow
     private val whiteBalance: Choices<WhiteBalance>
@@ -49,10 +51,15 @@ internal class CameraPage(context: Context, private val actions: UiActions) : Pa
         add(LabeledRow(context, text(R.string.focus), focusModes.view))
         focus = SliderRow(context, text(R.string.focus_distance), format = ::focusText) { actions.setFocus(it) }
         add(focus)
+        peaking = add(ToggleRow(context, text(R.string.peaking)) { actions.setPeaking(it) })
         soft = SliderRow(context, text(R.string.soft_focus), SoftFocus.USUAL_BLUR / SoftFocus.MAX_BLUR, ::softText) {
             actions.setSoftBlur(it * SoftFocus.MAX_BLUR)
         }
-        add(soft)
+        softAuto.contentDescription = text(R.string.soft_focus_auto_description)
+        softAuto.setOnClickListener { actions.autoSoft() }
+        softRow.addView(soft, params(0, WRAP, 1f))
+        softRow.addView(softAuto, params(WRAP, WRAP).apply { marginStart = dp(12) })
+        add(softRow)
         add(softHelp, top = 0)
 
         whiteBalance = Choices(
@@ -94,7 +101,6 @@ internal class CameraPage(context: Context, private val actions: UiActions) : Pa
             FlowLayout(context),
         )
         add(LabeledRow(context, text(R.string.guide), guides.view))
-        peaking = add(ToggleRow(context, text(R.string.peaking)) { actions.setPeaking(it) })
     }
 
     private fun focusText(fraction: Float): String = when ((fraction * 100).roundToInt()) {
@@ -118,9 +124,10 @@ internal class CameraPage(context: Context, private val actions: UiActions) : Pa
         focusModes.render(FOCUS_MODES, if (state.manualFocus) 1 else if (state.focusPoint != null) -1 else 0) { true }
         focus.shown(state.manualFocus)
         focus.render(state.focus)
-        soft.shown(!state.manualFocus)
+        softRow.shown(!state.manualFocus)
+        softAuto.isSelected = state.softAuto
         soft.render(state.softBlur / SoftFocus.MAX_BLUR)
-        softHelp.shown(!state.manualFocus && state.softBlur > 0 && state.focusPoint == null)
+        softHelp.shown(!state.manualFocus && (state.softBlur > 0 || state.softAuto) && state.focusPoint == null)
 
         if (state.kelvinRange != kelvinRange) {
             kelvinRange = state.kelvinRange
@@ -132,6 +139,8 @@ internal class CameraPage(context: Context, private val actions: UiActions) : Pa
         kelvin.render(isoToFraction(state.kelvin, state.kelvinRange))
 
         guides.render(Guide.entries, state.guide.ordinal) { true }
+        // Only of use to whoever focuses by hand.
+        peaking.shown(state.manualFocus)
         peaking.render(state.peaking, true)
     }
 

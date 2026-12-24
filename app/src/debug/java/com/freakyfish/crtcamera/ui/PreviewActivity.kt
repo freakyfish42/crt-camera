@@ -108,7 +108,8 @@ class PreviewActivity : Activity(), UiActions {
     override fun setResolution(resolution: Resolution) = update { copy(resolution = resolution) }
     override fun setCodec(codec: Codec) = update { copy(codec = codec) }
     override fun setMode(mode: CaptureMode) = update { copy(mode = mode) }
-    override fun setSoftBlur(blur: Float) = update { copy(softBlur = blur) }
+    override fun setSoftBlur(blur: Float) = update { copy(softBlur = blur, softAuto = false) }
+    override fun autoSoft() = update { copy(softAuto = !softAuto) }
     override fun setIso(iso: Int) = update { copy(iso = iso, isoAuto = false) }
     override fun autoIso() = update { copy(isoAuto = !isoAuto) }
     override fun setZoom(zoom: Float) = update { copy(zoom = zoom) }

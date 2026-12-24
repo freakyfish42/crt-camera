@@ -13,7 +13,7 @@ import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
 
 /** A new video or photo in the phone's gallery, hidden until [publish]. */
-internal class MediaFile private constructor(context: Context, collection: Uri, name: String, type: String, folder: String) {
+internal class MediaFile private constructor(context: Context, collection: Uri, name: String, type: String) {
     private val resolver = context.contentResolver
     private val uri: Uri
     private val wantedName = name
@@ -23,7 +23,7 @@ internal class MediaFile private constructor(context: Context, collection: Uri, 
         val values = ContentValues().apply {
             put(MediaStore.MediaColumns.DISPLAY_NAME, name)
             put(MediaStore.MediaColumns.MIME_TYPE, type)
-            put(MediaStore.MediaColumns.RELATIVE_PATH, "$folder/CRT Camera")
+            put(MediaStore.MediaColumns.RELATIVE_PATH, FOLDER)
             put(MediaStore.MediaColumns.IS_PENDING, 1)
         }
         uri = resolver.insert(collection, values) ?: throw IOException("Could not create a file")
@@ -84,14 +84,18 @@ internal class MediaFile private constructor(context: Context, collection: Uri, 
     }
 
     companion object {
+        /** Where the phone's own camera saves, because the Photos app only shows that folder in its main view. */
+        private val FOLDER = "${Environment.DIRECTORY_DCIM}/Camera"
+        const val NAME_START = "CRT_"
+
         fun video(context: Context) = MediaFile(
-            context, MediaStore.Video.Media.EXTERNAL_CONTENT_URI, "${name()}.mp4", "video/mp4", Environment.DIRECTORY_MOVIES,
+            context, MediaStore.Video.Media.EXTERNAL_CONTENT_URI, "${name()}.mp4", "video/mp4",
         )
 
         fun photo(context: Context) = MediaFile(
-            context, MediaStore.Images.Media.EXTERNAL_CONTENT_URI, "${name()}.jpg", "image/jpeg", Environment.DIRECTORY_PICTURES,
+            context, MediaStore.Images.Media.EXTERNAL_CONTENT_URI, "${name()}.jpg", "image/jpeg",
         )
 
-        private fun name() = "CRT_" + LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMdd_HHmmss"))
+        private fun name() = NAME_START + LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMdd_HHmmss"))
     }
 }

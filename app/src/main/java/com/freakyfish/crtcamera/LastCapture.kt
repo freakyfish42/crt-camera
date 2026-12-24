@@ -9,6 +9,7 @@ import android.os.Handler
 import android.os.HandlerThread
 import android.provider.MediaStore
 import android.util.Size
+import com.freakyfish.crtcamera.video.MediaFile
 
 /** Finds the newest video or photo this app has saved. [onFound] comes on a background thread. */
 class LastCapture(context: Context, private val onFound: (Bitmap?) -> Unit) {
@@ -56,8 +57,8 @@ class LastCapture(context: Context, private val onFound: (Bitmap?) -> Unit) {
         resolver.query(
             collection,
             columns,
-            "${MediaStore.MediaColumns.RELATIVE_PATH} LIKE ?",
-            arrayOf("%/CRT Camera/"),
+            "${MediaStore.MediaColumns.DISPLAY_NAME} LIKE ?",
+            arrayOf("${MediaFile.NAME_START}%"),
             "${MediaStore.MediaColumns.DATE_ADDED} DESC, ${MediaStore.MediaColumns._ID} DESC",
         )?.use {
             if (it.moveToFirst()) {

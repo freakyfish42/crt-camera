@@ -20,9 +20,9 @@
     <string name="status_shutter_off">A band can show: shutter %1$.3f ms is %2$+.1f%% off</string>
     <string name="status_too_slow">Some frames repeat: camera only reaches %1$.1f fps</string>
     <string name="status_rolling">A leftover band rolls: camera runs at %1$.2f fps</string>
-    <string name="video_saved">Saved to Movies/CRT Camera</string>
+    <string name="video_saved">Saved to Photos</string>
     <string name="video_not_saved">No video was saved</string>
-    <string name="photo_saved">Saved to Pictures/CRT Camera</string>
+    <string name="photo_saved">Saved to Photos</string>
     <string name="photo_not_saved">The photo could not be saved</string>
     <string name="not_while_recording">Not while recording</string>
     <string name="phone_microphone">Phone</string>

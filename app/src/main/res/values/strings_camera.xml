@@ -70,9 +70,10 @@
     <string name="focus_auto">Auto</string>
     <string name="focus_manual">Manual</string>
     <string name="focus_distance">Distance</string>
-    <string name="soft_focus">Soft focus against moiré</string>
+    <string name="soft_focus">Soft focus</string>
+    <string name="soft_focus_auto_description">Automatic soft focus</string>
     <string name="soft_focus_off">Off</string>
-    <string name="soft_focus_help">Tap the CRT in the picture to use it.</string>
+    <string name="soft_focus_help">Tap the CRT to remove moiré. Hold still for a few seconds.</string>
     <string name="focus_far">Far</string>
     <string name="focus_near">Near</string>
     <string name="peaking">Highlight sharp edges</string>

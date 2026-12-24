@@ -46,6 +46,7 @@ data class UiState(
     /** Where the person tapped to focus and the lens is held, as parts of the upright preview's width and height. */
     val focusPoint: FocusPoint? = null,
     /** How much a tap leaves the picture out of focus against moiré, in pixels. See [SoftFocus]. */
+    val softAuto: Boolean = true,
     val softBlur: Float = SoftFocus.USUAL_BLUR,
     val guide: Guide = Guide.NONE,
     val whiteBalance: WhiteBalance = WhiteBalance.AUTO,
@@ -110,6 +111,8 @@ interface UiActions {
     fun setZoom(zoom: Float)
     fun setManualFocus(on: Boolean)
     fun setSoftBlur(blur: Float)
+    /** Turns matching the soft focus to the screen on or off. */
+    fun autoSoft()
     fun setFocus(focus: Float)
     fun setPeaking(on: Boolean)
     fun setWhiteBalance(mode: WhiteBalance)

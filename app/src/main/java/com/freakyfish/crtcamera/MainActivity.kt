@@ -9,6 +9,7 @@ import android.content.ClipboardManager
 import android.content.Intent
 import android.content.SharedPreferences
 import android.content.pm.PackageManager
+import android.graphics.Bitmap
 import android.graphics.SurfaceTexture
 import android.media.AudioDeviceCallback
 import android.media.AudioDeviceInfo
@@ -69,6 +70,8 @@ class MainActivity : Activity(), UiActions {
     private var isoFigures = 0
     private var isoPending = false
     private var focusTaps = 0
+    /** The tap that the soft focus is being matched for. */
+    private var tuning: Int? = null
     private var recordingSinceMs = 0L
     private var figures: CameraFigures? = null
     private var advisor: Advisor? = null
@@ -128,6 +131,7 @@ class MainActivity : Activity(), UiActions {
         if (state.recording) stopRecording()
         audio().unregisterAudioDeviceCallback(microphoneWatcher)
         camera?.close()
+        endTuning()
         update { copy(focusPoint = null) }
         save()
         super.onPause()
@@ -181,6 +185,7 @@ class MainActivity : Activity(), UiActions {
             guide = pick(saved.getString("guide", null), Guide.entries) ?: Guide.NONE,
             crtModel = pick(saved.getString("crt", null), CrtModel.entries) ?: CrtModel.BEOVISION_3_28,
             kelvin = saved.getInt("kelvin", 6500),
+            softAuto = saved.getBoolean("soft_auto", true),
             softBlur = saved.getFloat("soft_blur", SoftFocus.USUAL_BLUR).coerceIn(0f, SoftFocus.MAX_BLUR),
             setups = setups.all(),
             isoRange = info.isoRange.lower..info.isoRange.upper,
@@ -205,6 +210,7 @@ class MainActivity : Activity(), UiActions {
         .putInt("kelvin", state.kelvin)
         .putInt("iso", state.iso)
         .putFloat("soft_blur", state.softBlur)
+        .putBoolean("soft_auto", state.softAuto)
         .apply()
 
     // endregion
@@ -298,7 +304,8 @@ class MainActivity : Activity(), UiActions {
 
         override fun onTapFocus(number: Int, sharp: Boolean) = runOnUiThread {
             if (number != focusTaps) return@runOnUiThread
-            update { copy(focusPoint = focusPoint?.copy(state = if (sharp) FocusState.FOCUSED else FocusState.FAILED)) }
+            if (sharp && state.softAuto && !state.recording && !state.busy && state.detectProgress == null) return@runOnUiThread tuneFocus(number)
+            showFocus(sharp)
         }
 
         override fun onDetectProgress(progress: Float) = runOnUiThread {
@@ -339,6 +346,54 @@ class MainActivity : Activity(), UiActions {
                 }
             }
         }
+    }
+
+    private fun showFocus(sharp: Boolean) =
+        update { copy(focusPoint = focusPoint?.copy(state = if (sharp) FocusState.FOCUSED else FocusState.FAILED)) }
+
+    /**
+     * Tries a few amounts of soft focus and keeps the one with the least moiré. How much is best depends on how large
+     * the CRT's stripes are in the picture, and a little too much can be worse than less. Takes about four seconds.
+     */
+    private fun tuneFocus(tap: Int) {
+        tuning = tap
+        update { copy(busy = true) }
+        tryBlur(tap, 0, emptyMap())
+    }
+
+    private fun tryBlur(tap: Int, index: Int, scores: Map<Float, Float>) {
+        if (tuning != tap) return
+        val blur = MoireScore.BLURS.getOrNull(index)
+        if (blur == null) {
+            change { copy(softBlur = MoireScore.best(scores) ?: SoftFocus.USUAL_BLUR) }
+            showFocus(true)
+            return endTuning()
+        }
+        change { copy(softBlur = blur) }
+        // The lens has to move, and frames already on their way still show the last step.
+        screen.postDelayed({
+            if (tuning != tap) return@postDelayed
+            pipeline.grab(videoOrientation(), Resolution.UHD.width) { picture ->
+                val score = picture?.let(::moireScore)
+                runOnUiThread { tryBlur(tap, index + 1, if (score == null) scores else scores + (blur to score)) }
+            }
+        }, LENS_MS)
+    }
+
+    private fun moireScore(picture: Bitmap): Float? {
+        val meter = MoireScore(picture.width)
+        val row = IntArray(picture.width)
+        for (y in 0 until picture.height step SCORE_ROWS) {
+            picture.getPixels(row, 0, row.size, 0, y, row.size, 1)
+            meter.add(row)
+        }
+        return meter.result()
+    }
+
+    private fun endTuning() {
+        if (tuning == null) return
+        tuning = null
+        update { copy(busy = false) }
     }
 
     private fun showDetection(detection: Detection?, cancelled: Boolean) {
@@ -610,14 +665,33 @@ class MainActivity : Activity(), UiActions {
         }
     }
 
-    override fun setZoom(zoom: Float) = change { copy(zoom = zoom, focusPoint = null) }
+    override fun setZoom(zoom: Float) {
+        endTuning()
+        change { copy(zoom = zoom, focusPoint = null) }
+    }
     override fun setManualFocus(on: Boolean) {
+        endTuning()
         change { copy(manualFocus = on, focusPoint = null) }
-        if (!on) camera?.autoFocus()
+        if (on) return
+        setPeaking(false)
+        camera?.autoFocus()
     }
     override fun setFocus(focus: Float) = change { copy(focus = focus) }
 
-    override fun setSoftBlur(blur: Float) = change { copy(softBlur = blur) }
+    override fun setSoftBlur(blur: Float) {
+        endTuning()
+        change { copy(softBlur = blur, softAuto = false, focusPoint = focusPoint?.let(::settled)) }
+    }
+
+    override fun autoSoft() {
+        endTuning()
+        update { copy(softAuto = !softAuto, focusPoint = focusPoint?.let(::settled)) }
+        if (state.softAuto && state.focusPoint?.state == FocusState.FOCUSED && !state.busy && !state.recording) tuneFocus(focusTaps)
+    }
+
+    /** The lens found its place before the soft focus was matched. */
+    private fun settled(point: FocusPoint) =
+        if (point.state == FocusState.SEARCHING) point.copy(state = FocusState.FOCUSED) else point
 
     override fun setPeaking(on: Boolean) {
         update { copy(peaking = on) }
@@ -629,6 +703,7 @@ class MainActivity : Activity(), UiActions {
     override fun focusAt(x: Float, y: Float) {
         if (state.detectProgress != null) return
         if (state.manualFocus) return screen.showMessage(getString(R.string.manual_focus_is_on))
+        endTuning()
         update { copy(focusPoint = FocusPoint(x, y, FocusState.SEARCHING)) }
         camera?.focusAt(x, y, ++focusTaps)
     }
@@ -739,6 +814,8 @@ class MainActivity : Activity(), UiActions {
         const val GRID_PICTURE = 1920
         const val ISO_PICTURE = 320
         const val FIRST_ISO = 100
+        const val LENS_MS = 350L
+        const val SCORE_ROWS = 7
         const val MIN_KELVIN = 2500
         const val MAX_KELVIN = 10_000
     }
