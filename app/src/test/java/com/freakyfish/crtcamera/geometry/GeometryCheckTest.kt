@@ -38,6 +38,11 @@ class GeometryCheckTest {
         check("sagging lines", FakeScreen(bend = { u, _ -> 0f to -0.02f * u * u }), Fault.TOP_BOW to 1.0)
         check("vertical linearity", FakeScreen(bend = { _, v -> 0f to 0.02f * v * v }), Fault.TOP_LINEARITY to 8.0)
         check("horizontal linearity", FakeScreen(bend = { u, _ -> a * 0.02f * u * u to 0f }), Fault.SIDE_LINEARITY to 8.0)
+        fun third(v: Float) = (5 * v * v * v - 3 * v) / 2
+        fun fourth(v: Float) = (35 * v * v * v * v - 30 * v * v + 3) / 8
+        check("top corners", FakeScreen(bend = { u, v -> a * u * 0.01f * (fourth(v) - third(v)) to 0f }), Fault.UPPER_CORNERS to 1.0)
+        check("bottom corners", FakeScreen(bend = { u, v -> -a * u * 0.01f * (fourth(v) + third(v)) to 0f }), Fault.LOWER_CORNERS to -1.0)
+        check("s shape", FakeScreen(bend = { _, v -> a * 0.02f * third(v) to 0f }), Fault.S_SHAPE to 1.0)
         check("tilt", FakeScreen(bend = { u, v -> -0.035f * v to 0.035f * a * u }), Fault.TILT to 2.0)
     }
 
@@ -47,6 +52,11 @@ class GeometryCheckTest {
             "from below", FakeScreen(size = 0.17f, pitch = 8f, yaw = 5f, roll = -2f, bend = { u, v -> a * (0.03f * u * v * v - 0.015f * u * v) to 0f }),
             Fault.SIDE_PINCUSHION to 1.5, Fault.TRAPEZOID to 3.0,
         )
+    }
+
+    @Test
+    fun fewRowsAreEnough() {
+        check("few rows", FakeScreen(columns = 7, rows = 5, bend = { u, v -> a * 0.03f * u * v * v to 0f }), Fault.SIDE_PINCUSHION to 1.5)
     }
 
     @Test

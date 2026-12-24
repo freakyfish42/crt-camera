@@ -129,6 +129,7 @@ class PreviewActivity : Activity(), UiActions {
     override fun setGuide(guide: Guide) = update { copy(guide = guide) }
     override fun checkGeometry() = update { copy(geometry = GeometryState(crtModel, checking = false)) }
     override fun setCrtModel(model: CrtModel) = update { copy(crtModel = model, geometry = geometry?.copy(model = model)) }
+    override fun skipGeometryStep() = screen.showMessage("Skips this control")
     override fun closeGeometry() = update { copy(geometry = null) }
     override fun saveSetup(name: String) = update {
         copy(setups = setups.filter { it.name != name } + SavedSetup(name, refreshHz, outputRate, iso, whiteBalance, kelvin, look, preset))

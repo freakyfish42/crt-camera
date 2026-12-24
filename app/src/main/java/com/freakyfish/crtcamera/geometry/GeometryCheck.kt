@@ -11,7 +11,12 @@ import kotlin.math.sqrt
  * What can be wrong with a CRT's geometry. Below [enough] it is hard to see and not worth chasing; the units are
  * percent of the picture's width or height, or degrees.
  */
-enum class Fault(val enough: Double, val degrees: Boolean = false) {
+enum class Fault(
+    val enough: Double,
+    val degrees: Boolean = false,
+    /** Best left until the simpler faults are gone, because their controls move this too. */
+    val fine: Boolean = false,
+) {
     /** Turned clockwise when positive. */
     TILT(1.0, degrees = true),
     /** The top leans to the right when positive. */
@@ -22,6 +27,12 @@ enum class Fault(val enough: Double, val degrees: Boolean = false) {
     SIDE_PINCUSHION(0.5),
     /** The middle of both sides is moved to the right when positive. */
     SIDE_BOW(0.5),
+    /** Beyond an even curve, both sides turn outward at the top corners when positive. */
+    UPPER_CORNERS(0.4, fine = true),
+    /** The same at the bottom corners. */
+    LOWER_CORNERS(0.4, fine = true),
+    /** Both sides have an S shape, with the bottom end to the right when positive. */
+    S_SHAPE(0.4, fine = true),
     /** The middle of the top and bottom lines is drawn in when positive. */
     TOP_PINCUSHION(0.5),
     /** The middle of the top and bottom lines is moved down when positive. */
@@ -33,7 +44,7 @@ enum class Fault(val enough: Double, val degrees: Boolean = false) {
     /** Cells at the bottom are taller than at the top when positive. */
     TOP_LINEARITY(4.0),
     /** Cells at the top and bottom are taller than in the middle when positive. */
-    MIDDLE_HEIGHT(4.0),
+    MIDDLE_HEIGHT(4.0, fine = true),
 }
 
 class GeometryResult(
@@ -61,8 +72,9 @@ class CameraView(val focal: Float, val up: FloatArray? = null)
 
 /** Works out a CRT's geometry errors from the crossings of a test grid. */
 object GeometryCheck {
-    private const val TERMS = 10
     private const val LEAST = 24
+    /** With fewer rows there is no telling a bent corner from a bent side. */
+    private const val ROWS_FOR_CORNERS = 6
 
     fun analyze(grid: TestGrid, width: Int, height: Int, view: CameraView): GeometryResult? {
         if (grid.crossings.size < LEAST) return null
@@ -109,6 +121,8 @@ object GeometryCheck {
             val degrees = 180 / PI
             val leanAcross = atan(y[1] / halfWidth) * degrees
             val leanDown = atan(x[2] / halfHeight) * degrees
+            val difference = x.getOrElse(10) { 0.0 }
+            val both = x.getOrElse(11) { 0.0 }
             val amounts = mapOf(
                 Fault.TILT to leanAcross,
                 // A turned but square picture has the same lean both ways, with opposite signs.
@@ -116,6 +130,9 @@ object GeometryCheck {
                 Fault.TRAPEZOID to -200 * x[4] / halfWidth,
                 Fault.SIDE_PINCUSHION to 50 * x[8] / halfWidth,
                 Fault.SIDE_BOW to -50 * x[5] / halfWidth,
+                Fault.UPPER_CORNERS to 50 * (both - difference) / halfWidth,
+                Fault.LOWER_CORNERS to 50 * (both + difference) / halfWidth,
+                Fault.S_SHAPE to 50 * x[9] / halfWidth,
                 Fault.TOP_PINCUSHION to 50 * y[7] / halfHeight,
                 Fault.TOP_BOW to -50 * y[3] / halfHeight,
                 Fault.SIDE_LINEARITY to 400 * x[3] / halfWidth,
@@ -158,10 +175,11 @@ object GeometryCheck {
             ys[i] = focal * y / ahead
         }
         val terms = grid.crossings.map { val (u, v) = place(it.column, it.row, grid); terms(u, v) }
-        val x = fitted(terms, xs) ?: return null
+        val acrossTerms = grid.crossings.map { val (u, v) = place(it.column, it.row, grid); acrossTerms(u, v, grid.rows) }
+        val x = fitted(acrossTerms, xs) ?: return null
         val y = fitted(terms, ys) ?: return null
         if (x[1] <= 0 || y[2] <= 0) return null
-        val far = terms.indices.map { hypot(xs[it] - sum(x, terms[it]), ys[it] - sum(y, terms[it])) }.sorted()
+        val far = terms.indices.map { hypot(xs[it] - sum(x, acrossTerms[it]), ys[it] - sum(y, terms[it])) }.sorted()
         val leftover = far[(far.size * 0.95).toInt()]
         val aspect = (x[1] / (grid.columns - 1)) / (y[2] / (grid.rows - 1))
         val back = { px: Double, py: Double ->
@@ -175,6 +193,17 @@ object GeometryCheck {
 
     private fun terms(u: Double, v: Double) =
         doubleArrayOf(1.0, u, v, u * u, u * v, v * v, u * u * u, u * u * v, u * v * v, v * v * v)
+
+    /**
+     * The sides can have more shapes, because sets have more controls for them. The higher ones are Legendre
+     * polynomials, which leave the slant and curve that the simpler controls take care of as they are.
+     */
+    private fun acrossTerms(u: Double, v: Double, rows: Int): DoubleArray {
+        val third = (5 * v * v * v - 3 * v) / 2
+        val fourth = (35 * v * v * v * v - 30 * v * v + 3) / 8
+        val terms = terms(u, v).also { it[9] = third }
+        return if (rows < ROWS_FOR_CORNERS) terms else terms + doubleArrayOf(u * third, u * fourth)
+    }
 
     private fun sum(factors: DoubleArray, terms: DoubleArray): Double {
         var sum = 0.0
@@ -192,20 +221,21 @@ object GeometryCheck {
     }
 
     private fun solved(terms: List<DoubleArray>, values: DoubleArray, used: List<Int>): DoubleArray? {
-        val m = Array(TERMS) { DoubleArray(TERMS + 1) }
-        for (i in used) for (r in 0 until TERMS) {
-            for (c in 0 until TERMS) m[r][c] += terms[i][r] * terms[i][c]
-            m[r][TERMS] += terms[i][r] * values[i]
+        val size = terms[0].size
+        val m = Array(size) { DoubleArray(size + 1) }
+        for (i in used) for (r in 0 until size) {
+            for (c in 0 until size) m[r][c] += terms[i][r] * terms[i][c]
+            m[r][size] += terms[i][r] * values[i]
         }
-        for (p in 0 until TERMS) {
-            val pivot = (p until TERMS).maxBy { abs(m[it][p]) }
+        for (p in 0 until size) {
+            val pivot = (p until size).maxBy { abs(m[it][p]) }
             if (abs(m[pivot][p]) < 1e-9) return null
             m[p] = m[pivot].also { m[pivot] = m[p] }
-            for (r in 0 until TERMS) if (r != p) {
+            for (r in 0 until size) if (r != p) {
                 val factor = m[r][p] / m[p][p]
-                for (c in p..TERMS) m[r][c] -= factor * m[p][c]
+                for (c in p..size) m[r][c] -= factor * m[p][c]
             }
         }
-        return DoubleArray(TERMS) { m[it][TERMS] / m[it][it] }
+        return DoubleArray(size) { m[it][size] / m[it][it] }
     }
 }

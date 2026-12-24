@@ -35,6 +35,21 @@ class AdvisorTest {
     }
 
     @Test
+    fun leavesCornersForLast() {
+        val advice = Advisor(CrtModel.BEOVISION_3_28).next(result(Fault.UPPER_CORNERS to 4.0, Fault.TRAPEZOID to 1.5))
+        assertEquals(Fault.TRAPEZOID, (advice as Advice.Adjust).fault)
+    }
+
+    @Test
+    fun goesOnWithoutSkippedControls() {
+        val advisor = Advisor(CrtModel.BVM_D14H5)
+        val both = result(Fault.PARALLELOGRAM to 3.0, Fault.SIDE_PINCUSHION to 1.0)
+        assertEquals(Fault.PARALLELOGRAM, (advisor.next(both) as Advice.Adjust).fault)
+        assertEquals(Fault.SIDE_PINCUSHION, (advisor.skip(both) as Advice.Adjust).fault)
+        assertEquals(Advice.OnlySkipped, advisor.next(result(Fault.PARALLELOGRAM to 3.0)))
+    }
+
+    @Test
     fun givesUpOnWhatDoesNotGetBetter() {
         val advisor = Advisor(CrtModel.BVM_D14H5)
         val stuck = result(Fault.SIDE_PINCUSHION to 1.0)

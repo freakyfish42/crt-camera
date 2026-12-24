@@ -500,6 +500,13 @@ class MainActivity : Activity(), UiActions {
         showGeometry(reading)
     }
 
+    override fun skipGeometryStep() {
+        val reading = state.geometry?.reading ?: return
+        if (state.busy) return
+        val advice = advisor().skip(reading.result)
+        update { copy(geometry = geometry?.copy(advice = advice)) }
+    }
+
     override fun closeGeometry() = update { copy(geometry = null) }
 
     // endregion

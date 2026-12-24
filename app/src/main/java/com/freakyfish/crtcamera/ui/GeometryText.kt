@@ -21,6 +21,9 @@ internal class GeometryText(private val context: Context) {
         Fault.TRAPEZOID -> Words(R.string.fault_trapezoid, R.string.trapezoid_plus, R.string.trapezoid_minus, R.string.control_trapezoid)
         Fault.SIDE_PINCUSHION -> Words(R.string.fault_side_pin, R.string.side_pin_plus, R.string.side_pin_minus, R.string.control_side_pin)
         Fault.SIDE_BOW -> Words(R.string.fault_side_bow, R.string.side_bow_plus, R.string.side_bow_minus, R.string.control_side_bow)
+        Fault.UPPER_CORNERS -> Words(R.string.fault_upper_corners, R.string.upper_corners_plus, R.string.upper_corners_minus, R.string.control_upper_corners)
+        Fault.LOWER_CORNERS -> Words(R.string.fault_lower_corners, R.string.lower_corners_plus, R.string.lower_corners_minus, R.string.control_lower_corners)
+        Fault.S_SHAPE -> Words(R.string.fault_s_shape, R.string.s_shape_plus, R.string.s_shape_minus, R.string.control_s_shape)
         Fault.TOP_PINCUSHION -> Words(R.string.fault_top_pin, R.string.top_pin_plus, R.string.top_pin_minus, R.string.control_top_pin)
         Fault.TOP_BOW -> Words(R.string.fault_top_bow, R.string.top_bow_plus, R.string.top_bow_minus, R.string.control_top_bow)
         Fault.SIDE_LINEARITY -> Words(R.string.fault_side_linearity, R.string.side_linearity_plus, R.string.side_linearity_minus, R.string.control_side_linearity)
@@ -40,6 +43,7 @@ internal class GeometryText(private val context: Context) {
             context.getString(R.string.advice_change, control)
         }
         Advice.GoodEnough -> context.getString(R.string.advice_good)
+        Advice.OnlySkipped -> context.getString(R.string.advice_skipped)
         is Advice.AsGoodAsItGets -> context.getString(R.string.advice_stuck)
     }
 
@@ -51,6 +55,7 @@ internal class GeometryText(private val context: Context) {
         ).joinToString(" ")
         Advice.GoodEnough ->
             if (result.isGood) context.getString(R.string.advice_good_all) else context.getString(R.string.advice_good_rest)
+        Advice.OnlySkipped -> context.getString(R.string.advice_skipped_rest)
         is Advice.AsGoodAsItGets ->
             context.getString(R.string.advice_stuck_at, name(advice.fault), amount(advice.fault, advice.best))
     }
@@ -75,9 +80,10 @@ internal class GeometryText(private val context: Context) {
     }
 
     /** Only a hint, as not every pattern has square cells. */
-    fun cells(result: GeometryResult): String? {
+    fun cells(result: GeometryResult, model: CrtModel): String? {
         val percent = abs(result.cellShape).roundToInt()
         if (percent < 2) return null
-        return context.getString(if (result.cellShape > 0) R.string.cells_wide else R.string.cells_tall, percent)
+        val hint = context.getString(if (result.cellShape > 0) R.string.cells_wide else R.string.cells_tall, percent)
+        return if (model.width == null) hint else hint + " " + context.getString(R.string.cells_controls, model.width, model.height)
     }
 }

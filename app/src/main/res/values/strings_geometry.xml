@@ -78,8 +78,30 @@
     <string name="crt_bvm">BVM-D14H5</string>
     <string name="crt_oev">OEV203</string>
     <string name="crt_other">Other</string>
-    <string name="access_beovision">Press TV, then MENU, and go to SETUP. Press GO, 0, 0, GO. If that doesn\'t open service mode, try STOP, STOP, GO within 3 seconds. Then choose MONITOR and GEOMETRY. GO stores a value. Each picture format has its own values. The names come from sister models, so check that a control does what you expect.</string>
-    <string name="access_bvm">Press MENU, choose ALIGNMENT and press ENTER. Change a value with UP, DOWN or the PHASE knob.</string>
-    <string name="access_oev">Open the menu, then press ENTER and DEGAUSS together. ENTER and MENU step through the items, + and − change them. To store, press DEGAUSS, wait for the WRITE text, and press DEGAUSS again. The names are those of the Sony PVM-20M2MD, which is the same monitor.</string>
+    <string name="access_beovision">Press TV, then MENU, and go to SETUP. Press GO, 0, 0, GO. If that doesn\'t open the service menu, try STOP, STOP, GO within 3 seconds. Then choose MONITOR and GEOMETRY ADJUSTMENTS. GO stores a value. Each picture format has its own values.</string>
+    <string name="access_bvm">H SIZE, V SIZE, V CENTER, H PHASE, H PIN and H KEY are under MENU, ALIGNMENT. The rest is under MENU, SYSTEM CONFIG, second page, MAINTENANCE, DEFLECTION. That one may ask for a password. Each scan format, 4:3 and 16:9, and underscan have their own values.</string>
+    <string name="access_oev">Open the menu, then press ENTER and DEGAUSS together. ENTER goes to the next item, MENU goes back, and + and − change it. To store, press DEGAUSS, wait for the WRITE text, press DEGAUSS again, and leave the power on until it is done. Underscan and overscan have their own values. The manual is for the Sony PVM-20M2MD, which is the same monitor.</string>
     <string name="access_other">Look for these names in the set\'s service menu.</string>
+
+    <string name="geometry_skip">Skip this control</string>
+    <string name="advice_skipped">Done. Stop here.</string>
+    <string name="advice_skipped_rest">Everything is fine except what you skipped.</string>
+    <string name="finding_inside">%1$s, inside only</string>
+    <string name="cells_controls">Width is %1$s and height is %2$s.</string>
+    <string name="fault_upper_corners">Top corners</string>
+    <string name="upper_corners_plus">The sides turn outward at the top corners by %1$s.</string>
+    <string name="upper_corners_minus">The sides turn inward at the top corners by %1$s.</string>
+    <string name="control_upper_corners">upper corner pincushion</string>
+    <string name="fault_lower_corners">Bottom corners</string>
+    <string name="lower_corners_plus">The sides turn outward at the bottom corners by %1$s.</string>
+    <string name="lower_corners_minus">The sides turn inward at the bottom corners by %1$s.</string>
+    <string name="control_lower_corners">lower corner pincushion</string>
+    <string name="fault_s_shape">S-shaped sides</string>
+    <string name="s_shape_plus">The sides have an S shape of %1$s, with the bottom end to the right.</string>
+    <string name="s_shape_minus">The sides have an S shape of %1$s, with the bottom end to the left.</string>
+    <string name="control_s_shape">corner S or S-distortion</string>
+
+    <string name="everything_beovision">All geometry controls:\nH-PH position across\nH-AM width\nV-AM height\nV-SH position up and down\nV-SL height at the bottom\nV-OL vertical scroll\nV-PS height in the middle against the edges\nEW-PA bent sides\nEW-UC top corners\nEW-LC bottom corners\nEW-TZ trapezoid\nEW-PG leaning sides\nBOW sides bent the same way\nB&amp;O\'s guide for the Avant says to leave V-OL and V-PS alone, so change those last, if at all.</string>
+    <string name="everything_bvm">All geometry controls:\nH SIZE width\nH CENTER and H PHASE position across\nV SIZE height\nV CENTER position up and down\nH PIN bent sides\nH PIN BAL sides bent the same way\nH KEY trapezoid\nH KEY BAL leaning sides\nH COR PIN all four corners\nH COR S S-shaped corners\nV LIN BAL and V LIN AMP cell heights\nH BLK LEFT and H BLK RIGHT edges of the picture\nInside, for a technician only: turning the deflection yoke for a turned picture, its up and down tilt for bent top and bottom, and TLV for a slope in those lines.</string>
+    <string name="everything_oev">All geometry controls:\nH SIZE width\nV SIZE height, apart for 50 and 60 Hz\nV CENTER position up and down\nV LINEARITY cell heights\nPIN AMP bent sides\nPIN PHASE trapezoid\nUPPER PIN AMP top corners\nLOWER PIN AMP bottom corners\nV ANGLE leaning sides\nV BOW sides bent the same way\nLOWER V BOW the same in the lower half\nSEXY horizontal pin shape, not explained in the manual\nInside, for a technician only: H-CENT (RV501) position across.</string>
 </resources>

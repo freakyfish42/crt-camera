@@ -114,6 +114,8 @@ interface UiActions {
     /** Reads the test grid in the picture and opens the result. */
     fun checkGeometry()
     fun setCrtModel(model: CrtModel)
+    /** Goes on without the control that was suggested. */
+    fun skipGeometryStep()
     fun closeGeometry()
     /** Keeps the current settings under [name], replacing a setup with the same name. */
     fun saveSetup(name: String)

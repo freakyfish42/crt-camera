@@ -37,6 +37,8 @@ internal class GeometryScreen(context: Context, private val actions: UiActions) 
     private val amounts = HashMap<Fault, TextView>()
     private val cells = context.label()
     private val access = context.label()
+    private val everything = context.label()
+    private val skip = context.pill(context.getString(R.string.geometry_skip))
     private val scroller = ScrollView(context)
     private val again = context.bigButton(context.getString(R.string.geometry_again))
     private val aim = context.pill(context.getString(R.string.geometry_aim))
@@ -66,9 +68,12 @@ internal class GeometryScreen(context: Context, private val actions: UiActions) 
         texts.addView(headline, params(MATCH, WRAP))
         texts.addView(details, params(MATCH, WRAP, top = dp(4)))
         for (fault in Fault.entries) findings.addView(finding(fault), params(MATCH, WRAP))
+        skip.setOnClickListener { actions.skipGeometryStep() }
+        texts.addView(skip, params(WRAP, WRAP, top = dp(4)))
         texts.addView(findings, params(MATCH, WRAP, top = dp(16)))
         texts.addView(cells, params(MATCH, WRAP, top = dp(8)))
         texts.addView(access, params(MATCH, WRAP, top = dp(16)))
+        texts.addView(everything, params(MATCH, WRAP, top = dp(16)))
         scroller.isVerticalScrollBarEnabled = false
         scroller.isVerticalFadingEdgeEnabled = true
         scroller.setFadingEdgeLength(dp(24))
@@ -123,9 +128,13 @@ internal class GeometryScreen(context: Context, private val actions: UiActions) 
         headline.setTextColor(if (result != null && advice != null && advice !is Advice.Adjust) Palette.ACCENT else Palette.TEXT)
         findings.shown(result != null)
         result?.let { showFindings(it, state) }
-        val hint = result?.let(words::cells)
+        val hint = result?.let { words.cells(it, state.model) }
         cells.shown(hint != null)
         cells.show(hint.orEmpty())
+        skip.shown(result != null && advice is Advice.Adjust)
+        skip.enable(!state.checking)
+        everything.shown(state.model.everything != null)
+        everything.show(state.model.everything?.let(context::getString).orEmpty())
         access.shown(result != null && advice is Advice.Adjust)
         access.show(context.getString(R.string.access, context.getString(state.model.access)))
         if (advised) scroller.scrollTo(0, 0)
@@ -139,6 +148,7 @@ internal class GeometryScreen(context: Context, private val actions: UiActions) 
             view.show(
                 when {
                     good -> context.getString(R.string.finding_good, amount)
+                    fault in state.model.inside -> context.getString(R.string.finding_inside, amount)
                     !state.model.canAdjust(fault) -> context.getString(R.string.finding_fixed, amount)
                     else -> amount
                 },

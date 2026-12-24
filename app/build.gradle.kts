@@ -11,8 +11,8 @@ android {
         applicationId = "com.freakyfish.crtcamera"
         minSdk = 30
         targetSdk = 36
-        versionCode = 4
-        versionName = "0.4"
+        versionCode = 5
+        versionName = "0.5"
     }
 
     // A fixed debug key, so that every build installs over the previous one.
