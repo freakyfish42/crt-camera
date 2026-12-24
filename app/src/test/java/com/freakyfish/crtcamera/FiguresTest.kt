@@ -1,6 +1,7 @@
 package com.freakyfish.crtcamera
 
 import com.freakyfish.crtcamera.sync.FramePlan
+import com.freakyfish.crtcamera.video.Codec
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -44,5 +45,15 @@ class FiguresTest {
         assertEquals(2_000L, stats.longestIntervalNs)
         assertEquals(100L, stats.minExposureNs)
         assertEquals(120L, stats.maxExposureNs)
+    }
+
+    @Test
+    fun fileSizesAreAsPromised() {
+        assertEquals(150_000_000, bitRate(Resolution.UHD, OutputRate.FPS_60, Codec.H264, FileSize.LARGE))
+        fun perMinute(resolution: Resolution, rate: OutputRate, size: FileSize) =
+            megabytesPerMinute(bitRate(resolution, rate, Codec.HEVC, size))
+        assertEquals(315, perMinute(Resolution.UHD, OutputRate.FPS_60, FileSize.MEDIUM))
+        assertEquals(75, perMinute(Resolution.HD, OutputRate.FPS_30, FileSize.MEDIUM))
+        assertEquals(38, perMinute(Resolution.HD, OutputRate.FPS_25, FileSize.SMALL))
     }
 }

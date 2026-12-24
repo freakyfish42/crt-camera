@@ -49,6 +49,9 @@ enum class LookPreset(val label: String, val look: Look) {
 /** A refresh rate that is known in advance. */
 data class RefreshPreset(val label: String, val hz: Double)
 
+/** How much space videos take, with the megabits per second for up to 30 fps. */
+enum class FileSize(val hdMegabits: Int, val uhdMegabits: Int) { SMALL(5, 14), MEDIUM(10, 28), LARGE(30, 80) }
+
 enum class WhiteBalance { AUTO, LOCKED, MANUAL }
 
 /** Lines drawn over the preview only, to help frame the screen. */

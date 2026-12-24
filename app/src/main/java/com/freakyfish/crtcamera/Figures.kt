@@ -61,9 +61,12 @@ fun bestRate(hz: Double, current: OutputRate, available: Set<OutputRate>): Outpu
     return group.filter { it in available }.minByOrNull { abs(hz / it.fps - (hz / it.fps).roundToInt()) } ?: current
 }
 
-/** Generous, because scanlines and noise are hard to compress. */
-fun bitRate(resolution: Resolution, rate: OutputRate, codec: Codec): Int {
-    val base = if (resolution == Resolution.UHD) 80_000_000 else 30_000_000
-    val forRate = if (rate.fps > 30) base * 3 / 2 else base
-    return if (codec == Codec.H264) forRate * 5 / 4 else forRate
+/** Bits per second. Scanlines are hard to compress, but much of the picture is often black. */
+fun bitRate(resolution: Resolution, rate: OutputRate, codec: Codec, size: FileSize): Int {
+    val base = if (resolution == Resolution.UHD) size.uhdMegabits else size.hdMegabits
+    val forRate = if (rate.fps > 30) base * 1_500_000 else base * 1_000_000
+    return if (codec == Codec.H264) forRate / 4 * 5 else forRate
 }
+
+/** What a minute of video takes at most, in megabytes, without sound. */
+fun megabytesPerMinute(bitRate: Int): Int = (bitRate * 60.0 / 8 / 1e6).roundToInt()

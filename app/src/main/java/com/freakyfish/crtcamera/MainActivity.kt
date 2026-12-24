@@ -184,6 +184,7 @@ class MainActivity : Activity(), UiActions {
             resolutions = info.resolutions,
             mode = pick(saved.getString("mode", null), CaptureMode.entries) ?: CaptureMode.VIDEO,
             codec = pick(saved.getString("codec", null), Codec.entries) ?: Codec.HEVC,
+            fileSize = pick(saved.getString("file_size", null), FileSize.entries) ?: FileSize.MEDIUM,
             sound = saved.getBoolean("sound", true),
             guide = pick(saved.getString("guide", null), Guide.entries) ?: Guide.NONE,
             crtModel = pick(saved.getString("crt", null), CrtModel.entries) ?: CrtModel.BEOVISION_3_28,
@@ -209,6 +210,7 @@ class MainActivity : Activity(), UiActions {
         .putString("resolution", state.resolution.name)
         .putString("mode", state.mode.name)
         .putString("codec", state.codec.name)
+        .putString("file_size", state.fileSize.name)
         .putBoolean("sound", state.sound)
         .putString("guide", state.guide.name)
         .putString("crt", state.crtModel.name)
@@ -527,7 +529,7 @@ class MainActivity : Activity(), UiActions {
                 height = size.height,
                 fps = state.outputRate.fps,
                 codec = state.codec,
-                bitRate = bitRate(size, state.outputRate, state.codec),
+                bitRate = bitRate(size, state.outputRate, state.codec, state.fileSize),
                 orientationDegrees = videoOrientation(),
                 sound = state.sound,
                 // Android picks the best of the phone's own microphones when none is named.
@@ -549,7 +551,7 @@ class MainActivity : Activity(), UiActions {
         update { copy(recording = false, busy = false, soundLevel = null, recordedSeconds = 0) }
         lastCapture.refresh()
         finishedTests += buildString {
-            appendLine("Recording ${finishedTests.size + 1}: ${state.resolution.label} ${state.outputRate.fps} fps ${state.codec.label}")
+            appendLine("Recording ${finishedTests.size + 1}: ${state.resolution.label} ${state.outputRate.fps} fps ${state.codec.label} ${state.fileSize.name.lowercase()}")
             appendLine("Frames ${result.frames}, repeated ${result.repeated}, skipped ${result.skipped}, lost ${result.lost}, slowest ${"%.1f".format(Locale.US, result.slowestFrameMs)} ms, problem ${result.error ?: result.warning ?: "none"}")
             append(figures?.let(::figuresText) ?: "no figures")
         }
@@ -702,6 +704,7 @@ class MainActivity : Activity(), UiActions {
     }
 
     override fun setCodec(codec: Codec) = update { copy(codec = codec) }
+    override fun setFileSize(size: FileSize) = update { copy(fileSize = size) }
     override fun setMode(mode: CaptureMode) {
         val before = inputSize()
         change { copy(mode = mode) }

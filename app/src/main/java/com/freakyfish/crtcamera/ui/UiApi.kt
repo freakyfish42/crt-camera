@@ -1,6 +1,7 @@
 package com.freakyfish.crtcamera.ui
 
 import android.graphics.Bitmap
+import com.freakyfish.crtcamera.FileSize
 import com.freakyfish.crtcamera.CaptureMode
 import com.freakyfish.crtcamera.Guide
 import com.freakyfish.crtcamera.Look
@@ -32,6 +33,7 @@ data class UiState(
     val resolution: Resolution = Resolution.HD,
     val resolutions: List<Resolution> = listOf(Resolution.HD),
     val codec: Codec = Codec.HEVC,
+    val fileSize: FileSize = FileSize.MEDIUM,
     val mode: CaptureMode = CaptureMode.VIDEO,
     val iso: Int = 200,
     val isoAuto: Boolean = true,
@@ -106,6 +108,7 @@ interface UiActions {
     fun setOutputRate(rate: OutputRate)
     fun setResolution(resolution: Resolution)
     fun setCodec(codec: Codec)
+    fun setFileSize(size: FileSize)
     fun setMode(mode: CaptureMode)
     fun setIso(iso: Int)
     /** Turns the automatic ISO on or off. */

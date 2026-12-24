@@ -10,6 +10,7 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.view.TextureView
+import com.freakyfish.crtcamera.FileSize
 import com.freakyfish.crtcamera.CaptureMode
 import com.freakyfish.crtcamera.Guide
 import com.freakyfish.crtcamera.Look
@@ -107,6 +108,7 @@ class PreviewActivity : Activity(), UiActions {
     override fun setOutputRate(rate: OutputRate) = update { copy(outputRate = rate) }
     override fun setResolution(resolution: Resolution) = update { copy(resolution = resolution) }
     override fun setCodec(codec: Codec) = update { copy(codec = codec) }
+    override fun setFileSize(size: FileSize) = update { copy(fileSize = size) }
     override fun setMode(mode: CaptureMode) = update { copy(mode = mode) }
     override fun setSoftBlur(blur: Float) = update { copy(softBlur = blur, softAuto = false) }
     override fun autoSoft() = update { copy(softAuto = !softAuto) }
