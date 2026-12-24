@@ -79,6 +79,8 @@
     <string name="peaking">Highlight sharp edges</string>
     <string name="focus_picture">Picture. Focus on the middle</string>
     <string name="white_balance">White balance</string>
+    <string name="white_match">Match</string>
+    <string name="white_match_help">Point the middle at white or gray on the CRT, then tap Match.</string>
     <string name="white_balance_auto">Auto</string>
     <string name="white_balance_locked">Locked</string>
     <string name="white_balance_manual">Manual</string>

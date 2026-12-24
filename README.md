@@ -12,7 +12,7 @@ A band shows up when the shutter is open for a different length of time than the
 - Over 110 presets for consoles, computers and monitors, with search. Your own screens can be saved with their rate, ISO, white balance and look.
 - The automatic ISO goes by the picture on the CRT, not the dark room around it, so bright parts keep their color. It holds still while recording.
 - **Soft focus against moiré** moves the lens slightly off the sharpest point after a tap, so the color stripes of the CRT blend before the sensor sees them. Scanlines stay visible. On Auto it tries eight amounts and keeps the one with the least moiré.
-- Tap the picture to focus, or focus by hand. White balance can be automatic, locked or set in kelvin.
+- Tap the picture to focus, or focus by hand. White balance is fixed at 6500 K to begin with, because a colorful game misleads an automatic one. **Match** sets it from a white or gray spot on the CRT.
 - Framing guides for 4:3 and 16:9 screens.
 - Photos use the camera's largest size, up to 4K, with the same shutter as videos.
 - Photos and videos are saved in the phone's camera folder, so they show in the main view of the Photos app.

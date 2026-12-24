@@ -117,6 +117,7 @@ class PreviewActivity : Activity(), UiActions {
     override fun setFocus(focus: Float) = update { copy(focus = focus) }
     override fun setPeaking(on: Boolean) = update { copy(peaking = on) }
     override fun setWhiteBalance(mode: WhiteBalance) = update { copy(whiteBalance = mode) }
+    override fun matchWhite() = screen.showMessage("Matches the white")
     override fun setKelvin(kelvin: Int) = update { copy(kelvin = kelvin) }
 
     /** Finds focus after a moment, but not in the outer fifth of the picture. */
@@ -134,12 +135,12 @@ class PreviewActivity : Activity(), UiActions {
     override fun skipGeometryStep() = screen.showMessage("Skips this control")
     override fun closeGeometry() = update { copy(geometry = null) }
     override fun saveSetup(name: String) = update {
-        copy(setups = setups.filter { it.name != name } + SavedSetup(name, refreshHz, outputRate, iso, whiteBalance, kelvin, look, preset, isoAuto))
+        copy(setups = setups.filter { it.name != name } + SavedSetup(name, refreshHz, outputRate, iso, whiteBalance, kelvin, look, preset, isoAuto, whiteTint))
     }
     override fun useSetup(setup: SavedSetup) = update {
         copy(
             refreshHz = setup.refreshHz, outputRate = setup.outputRate, iso = setup.iso, isoAuto = setup.isoAuto, whiteBalance = setup.whiteBalance,
-            kelvin = setup.kelvin, look = setup.look, preset = setup.preset,
+            kelvin = setup.kelvin, whiteTint = setup.whiteTint, look = setup.look, preset = setup.preset,
         )
     }
     override fun deleteSetup(setup: SavedSetup) = update { copy(setups = setups - setup) }

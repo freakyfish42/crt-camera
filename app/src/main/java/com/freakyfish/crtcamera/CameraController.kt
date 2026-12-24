@@ -42,6 +42,7 @@ data class CameraSettings(
     val focus: Float = 0f,
     val whiteBalance: WhiteBalance = WhiteBalance.AUTO,
     val kelvin: Int = 6500,
+    val whiteTint: Int = 0,
     /** See [SoftFocus]. Used once a tap has found the sharpest point. */
     val softBlur: Float = 0f,
 )
@@ -512,7 +513,7 @@ class CameraController(
             }
             val manual = info.manualWhiteBalance
             if (s.whiteBalance == WhiteBalance.MANUAL && manual != null) {
-                manual.apply(this, s.kelvin)
+                manual.apply(this, s.kelvin, s.whiteTint)
                 forgetWhiteBalance()
             } else if (info.canLockWhiteBalance) {
                 val hold = s.whiteBalance == WhiteBalance.LOCKED || phase == Phase.DETECTING

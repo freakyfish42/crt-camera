@@ -66,4 +66,6 @@ data class SavedSetup(
     val preset: LookPreset?,
     /** Whether [iso] is only where the automatic ISO starts. */
     val isoAuto: Boolean = true,
+    /** See [White]. */
+    val whiteTint: Int = 0,
 )

@@ -8,40 +8,11 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ManualWhiteBalanceTest {
-    private val range = 2500..10_000
     private val white = doubleArrayOf(1.0, 1.0, 1.0)
     private val identity = m(1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0)
-    private val tungsten = 17
-    private val d65 = 21
-
-    /** CIE values of standard lights. */
-    private val lights = mapOf(
-        2856 to (0.44757 to 0.40745),
-        5003 to (0.34567 to 0.35850),
-        6504 to (0.31271 to 0.32902),
-        7504 to (0.29902 to 0.31485),
-        9305 to (0.28315 to 0.29711),
-    )
-
-    /** The Sony IMX219, a phone sensor, from LibRaw. */
-    private val phoneColor = m(0.5302, 0.1083, -0.0728, -0.5320, 1.4112, 0.1699, -0.0863, 0.2371, 0.5136)
-    private val phoneUnit = m(1.03, 0.01, 0.0, 0.0, 1.0, 0.0, 0.0, -0.02, 0.96)
-
-    /** A camera that sees colors exactly, so its pictures have a known right answer. */
-    private fun phone(illuminant: Int): SensorCalibration {
-        val (x, y) = lights.getValue(if (illuminant == tungsten) 2856 else 6504)
-        val source = xyz(x, y)
-        val adapt = invert(BRADFORD) * scale(ratio(BRADFORD * xyz(0.34567, 0.35850), BRADFORD * source)) * BRADFORD
-        val forward = adapt * invert(phoneColor) * scale(phoneColor * source)
-        return SensorCalibration.of(illuminant, phoneColor, phoneUnit, forward)!!
-    }
-
-    private val phone = SensorColors.of(phone(tungsten), phone(d65), range)!!
 
     private fun SensorColors.picture(kelvin: Int, light: DoubleArray): DoubleArray {
-        val correction = correction(kelvin.toDouble())
-        val raw = phoneUnit * phoneColor * light
-        return correction.transform * DoubleArray(3) { raw[it] * correction.gains[it] }
+        return picture(correction(kelvin.toDouble()), light)
     }
 
     @Test
@@ -160,7 +131,7 @@ class ManualWhiteBalanceTest {
         assertNull(SensorCalibration.of(0, phoneColor, identity, good.forward))
     }
 
-    private companion object {
+    companion object {
         val BRADFORD = m(0.8951, 0.2664, -0.1614, -0.7502, 1.7135, 0.0367, 0.0389, -0.0685, 1.0296)
         val SRGB_TO_XYZ_D65 =
             m(0.4124564, 0.3575761, 0.1804375, 0.2126729, 0.7151522, 0.0721750, 0.0193339, 0.1191920, 0.9503041)
@@ -190,6 +161,38 @@ class ManualWhiteBalanceTest {
             return DoubleArray(9) { i ->
                 det(DoubleArray(9) { if (it % 3 != i / 3) a[it] else if (it / 3 == i % 3) 1.0 else 0.0 }) / det(a)
             }
+        }
+
+        private val d65 = 21
+        private val tungsten = 17
+        private val range = 2500..10_000
+        /** CIE values of standard lights. */
+        private val lights = mapOf(
+            2856 to (0.44757 to 0.40745),
+            5003 to (0.34567 to 0.35850),
+            6504 to (0.31271 to 0.32902),
+            7504 to (0.29902 to 0.31485),
+            9305 to (0.28315 to 0.29711),
+        )
+
+        /** The Sony IMX219, a phone sensor, from LibRaw. */
+        private val phoneColor = m(0.5302, 0.1083, -0.0728, -0.5320, 1.4112, 0.1699, -0.0863, 0.2371, 0.5136)
+        private val phoneUnit = m(1.03, 0.01, 0.0, 0.0, 1.0, 0.0, 0.0, -0.02, 0.96)
+
+        /** A camera that sees colors exactly, so its pictures have a known right answer. */
+        private fun phone(illuminant: Int): SensorCalibration {
+            val (x, y) = lights.getValue(if (illuminant == tungsten) 2856 else 6504)
+            val source = xyz(x, y)
+            val adapt = invert(BRADFORD) * scale(ratio(BRADFORD * xyz(0.34567, 0.35850), BRADFORD * source)) * BRADFORD
+            val forward = adapt * invert(phoneColor) * scale(phoneColor * source)
+            return SensorCalibration.of(illuminant, phoneColor, phoneUnit, forward)!!
+        }
+
+        internal val phone = SensorColors.of(phone(tungsten), phone(d65), range)!!
+
+        internal fun picture(correction: ColorCorrection, light: DoubleArray): DoubleArray {
+            val raw = phoneUnit * phoneColor * light
+            return correction.transform * DoubleArray(3) { raw[it] * correction.gains[it] }
         }
     }
 }

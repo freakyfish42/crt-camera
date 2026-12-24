@@ -8,7 +8,7 @@ import org.junit.Test
 class SavedSetupsTest {
     private val full = SavedSetup(
         "BeoVision 3-28", 49.7614, OutputRate.FPS_25, 320, WhiteBalance.MANUAL, 7250,
-        Look(-0.1f, 0.2f, 0.3f, -0.4f, 0.5f, -0.6f, 0.7f, Phosphor.AMBER, 0.8f, 0.9f), LookPreset.VHS, isoAuto = false,
+        Look(-0.1f, 0.2f, 0.3f, -0.4f, 0.5f, -0.6f, 0.7f, Phosphor.AMBER, 0.8f, 0.9f), LookPreset.VHS, isoAuto = false, whiteTint = -7,
     )
     private val plain =
         SavedSetup("BVM", 60_000.0 / 1001, OutputRate.FPS_60, 100, WhiteBalance.AUTO, 6500, Look(), null)
@@ -43,7 +43,7 @@ class SavedSetupsTest {
 
     @Test
     fun missingAndStrangeValuesGetDefaults() {
-        val expected = SavedSetup("TV", 50.0, OutputRate.FPS_30, 200, WhiteBalance.AUTO, 6500, Look(), null)
+        val expected = SavedSetup("TV", 50.0, OutputRate.FPS_30, 200, WhiteBalance.MANUAL, 6500, Look(), null)
         assertEquals(listOf(expected), decodeSetups("name=TV;hz=50"))
         assertEquals(
             listOf(expected),

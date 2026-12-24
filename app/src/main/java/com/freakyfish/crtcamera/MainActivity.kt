@@ -49,6 +49,7 @@ import com.freakyfish.crtcamera.video.VideoPipeline
 import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.floor
+import kotlin.math.pow
 
 /** Connects the screen, the camera and the video pipeline. Everything here runs on the main thread. */
 class MainActivity : Activity(), UiActions {
@@ -72,6 +73,7 @@ class MainActivity : Activity(), UiActions {
     private var focusTaps = 0
     /** The tap that the soft focus is being matched for. */
     private var tuning: Int? = null
+    private var matcher: WhiteMatcher? = null
     private var recordingSinceMs = 0L
     private var figures: CameraFigures? = null
     private var advisor: Advisor? = null
@@ -132,6 +134,7 @@ class MainActivity : Activity(), UiActions {
         audio().unregisterAudioDeviceCallback(microphoneWatcher)
         camera?.close()
         endTuning()
+        endMatching()
         update { copy(focusPoint = null) }
         save()
         super.onPause()
@@ -184,7 +187,9 @@ class MainActivity : Activity(), UiActions {
             sound = saved.getBoolean("sound", true),
             guide = pick(saved.getString("guide", null), Guide.entries) ?: Guide.NONE,
             crtModel = pick(saved.getString("crt", null), CrtModel.entries) ?: CrtModel.BEOVISION_3_28,
+            whiteBalance = pick(saved.getString("white_balance", null), WhiteBalance.entries) ?: WhiteBalance.MANUAL,
             kelvin = saved.getInt("kelvin", 6500),
+            whiteTint = saved.getInt("white_tint", 0),
             softAuto = saved.getBoolean("soft_auto", true),
             softBlur = saved.getFloat("soft_blur", SoftFocus.USUAL_BLUR).coerceIn(0f, SoftFocus.MAX_BLUR),
             setups = setups.all(),
@@ -207,7 +212,9 @@ class MainActivity : Activity(), UiActions {
         .putBoolean("sound", state.sound)
         .putString("guide", state.guide.name)
         .putString("crt", state.crtModel.name)
+        .putString("white_balance", state.whiteBalance.name)
         .putInt("kelvin", state.kelvin)
+        .putInt("white_tint", state.whiteTint)
         .putInt("iso", state.iso)
         .putFloat("soft_blur", state.softBlur)
         .putBoolean("soft_auto", state.softAuto)
@@ -240,6 +247,7 @@ class MainActivity : Activity(), UiActions {
         update {
             copy(
                 manualWhiteBalance = kelvins != null,
+                whiteBalance = whiteBalance.takeIf { it != WhiteBalance.MANUAL || kelvins != null } ?: WhiteBalance.AUTO,
                 kelvinRange = kelvins ?: kelvinRange,
                 kelvin = if (kelvins != null) kelvin.coerceIn(kelvins) else kelvin,
             )
@@ -266,6 +274,7 @@ class MainActivity : Activity(), UiActions {
                 focus = state.focus,
                 whiteBalance = state.whiteBalance,
                 kelvin = state.kelvin,
+                whiteTint = state.whiteTint,
                 softBlur = state.softBlur,
             ),
         )
@@ -393,6 +402,51 @@ class MainActivity : Activity(), UiActions {
     private fun endTuning() {
         if (tuning == null) return
         tuning = null
+        update { copy(busy = false) }
+    }
+
+    /** Looks at the middle of the picture until it is neutral. [before] is what to go back to when that fails. */
+    private fun readWhite(current: WhiteMatcher, before: White) {
+        // A new white balance takes a moment to reach the picture.
+        screen.postDelayed({
+            if (matcher !== current) return@postDelayed
+            pipeline.grab(videoOrientation(), WHITE_PICTURE) { picture ->
+                val spot = picture?.let(::middle)
+                runOnUiThread { useWhite(current, before, spot) }
+            }
+        }, WHITE_MS)
+    }
+
+    private fun useWhite(current: WhiteMatcher, before: White, spot: DoubleArray?) {
+        if (matcher !== current) return
+        if (spot != null && spot.max() > WHITE_BRIGHTEST && state.sync && state.iso > state.isoRange.first) {
+            // Burnt out colors look neutral when they are not.
+            change { copy(iso = (iso * 0.7).toInt().coerceAtLeast(isoRange.first)) }
+            return readWhite(current, before)
+        }
+        val next = if (spot == null || spot.max() < WHITE_DARKEST) null else current.next(spot[0], spot[1], spot[2])
+        if (next != null) {
+            change { copy(kelvin = next.kelvin, whiteTint = next.tint) }
+            return readWhite(current, before)
+        }
+        val end = if (current.matched) current.best else before
+        change { copy(kelvin = end.kelvin, whiteTint = end.tint) }
+        endMatching()
+        screen.showMessage(if (current.matched) formatted(R.string.white_matched, end.kelvin) else getString(R.string.white_not_matched))
+    }
+
+    /** The light of red, green and blue in the middle of the picture, from 0 to 1. */
+    private fun middle(picture: Bitmap): DoubleArray {
+        val width = picture.width / 6
+        val height = picture.height / 6
+        val pixels = IntArray(width * height)
+        picture.getPixels(pixels, 0, width, (picture.width - width) / 2, (picture.height - height) / 2, width, height)
+        return DoubleArray(3) { i -> pixels.sumOf { ((it shr (16 - 8 * i) and 0xff) / 255.0).pow(2.2) } / pixels.size }
+    }
+
+    private fun endMatching() {
+        if (matcher == null) return
+        matcher = null
         update { copy(busy = false) }
     }
 
@@ -698,8 +752,22 @@ class MainActivity : Activity(), UiActions {
         pipeline.setPeaking(on)
     }
 
-    override fun setWhiteBalance(mode: WhiteBalance) = change { copy(whiteBalance = mode) }
-    override fun setKelvin(kelvin: Int) = change { copy(kelvin = kelvin) }
+    override fun setWhiteBalance(mode: WhiteBalance) {
+        endMatching()
+        change { copy(whiteBalance = mode) }
+    }
+    override fun setKelvin(kelvin: Int) {
+        endMatching()
+        change { copy(kelvin = kelvin) }
+    }
+
+    override fun matchWhite() {
+        if (state.busy || state.recording || state.blocker != null || state.detectProgress != null) return
+        val new = WhiteMatcher(state.kelvinRange, White(state.kelvin, state.whiteTint))
+        matcher = new
+        update { copy(busy = true) }
+        readWhite(new, White(state.kelvin, state.whiteTint))
+    }
     override fun focusAt(x: Float, y: Float) {
         if (state.detectProgress != null) return
         if (state.manualFocus) return screen.showMessage(getString(R.string.manual_focus_is_on))
@@ -711,7 +779,7 @@ class MainActivity : Activity(), UiActions {
     override fun saveSetup(name: String) {
         val setup = SavedSetup(
             name, state.refreshHz, state.outputRate, state.iso, state.whiteBalance, state.kelvin, state.look, state.preset,
-            state.isoAuto,
+            state.isoAuto, state.whiteTint,
         )
         val all = setups.save(setup)
         update { copy(setups = all) }
@@ -729,6 +797,7 @@ class MainActivity : Activity(), UiActions {
                 isoAuto = setup.isoAuto,
                 whiteBalance = setup.whiteBalance.takeIf { it != WhiteBalance.MANUAL || manualWhiteBalance } ?: WhiteBalance.AUTO,
                 kelvin = setup.kelvin.coerceIn(kelvinRange),
+                whiteTint = setup.whiteTint,
             )
         }
         setLook(setup.look, setup.preset)
@@ -816,6 +885,10 @@ class MainActivity : Activity(), UiActions {
         const val FIRST_ISO = 100
         const val LENS_MS = 350L
         const val SCORE_ROWS = 7
+        const val WHITE_PICTURE = 960
+        const val WHITE_MS = 400L
+        const val WHITE_BRIGHTEST = 0.75
+        const val WHITE_DARKEST = 0.01
         const val MIN_KELVIN = 2500
         const val MAX_KELVIN = 10_000
     }

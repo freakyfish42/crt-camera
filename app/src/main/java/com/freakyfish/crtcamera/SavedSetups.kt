@@ -41,6 +41,7 @@ internal fun encodeSetups(setups: List<SavedSetup>): String = setups.joinToStrin
         "autoiso" to setup.isoAuto,
         "wb" to setup.whiteBalance.name,
         "kelvin" to setup.kelvin,
+        "whitetint" to setup.whiteTint,
         "brightness" to look.brightness,
         "contrast" to look.contrast,
         "saturation" to look.saturation,
@@ -71,7 +72,9 @@ private fun decodeSetup(line: String): SavedSetup? {
         refreshHz = hz,
         outputRate = fields["rate"].toEnum<OutputRate>() ?: OutputRate.FPS_30,
         iso = fields["iso"]?.toIntOrNull()?.takeIf { it > 0 } ?: 200,
-        whiteBalance = fields["wb"].toEnum<WhiteBalance>() ?: WhiteBalance.AUTO,
+        // Before 0.9 everyone started with the automatic one, which a colorful game misleads.
+        whiteBalance = fields["wb"].toEnum<WhiteBalance>()?.takeIf { it != WhiteBalance.AUTO || "whitetint" in fields }
+            ?: WhiteBalance.MANUAL,
         kelvin = fields["kelvin"]?.toIntOrNull()?.takeIf { it > 0 } ?: 6500,
         look = Look(
             brightness = signed("brightness"),
@@ -88,6 +91,7 @@ private fun decodeSetup(line: String): SavedSetup? {
         preset = fields["preset"].toEnum<LookPreset>(),
         // Setups from before 0.6 have an ISO that was measured on the whole room, which is too bright.
         isoAuto = fields["autoiso"] != "false",
+        whiteTint = fields["whitetint"]?.toIntOrNull()?.coerceIn(-WhiteMatcher.MOST_TINT, WhiteMatcher.MOST_TINT) ?: 0,
     )
 }
 

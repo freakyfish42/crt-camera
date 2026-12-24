@@ -29,6 +29,9 @@ internal class CameraPage(context: Context, private val actions: UiActions) : Pa
     private val peaking: ToggleRow
     private val whiteBalance: Choices<WhiteBalance>
     private val kelvin: SliderRow
+    private val kelvinRow = context.row()
+    private val matchWhite = context.pill(text(R.string.white_match))
+    private val whiteHelp = context.label(text(R.string.white_match_help))
     private val guides: Choices<Guide>
 
     init {
@@ -83,7 +86,11 @@ internal class CameraPage(context: Context, private val actions: UiActions) : Pa
             isoToFraction(DAYLIGHT, kelvinRange),
             { context.getString(R.string.kelvin_value, fractionToKelvin(it, kelvinRange)) },
         ) { actions.setKelvin(fractionToKelvin(it, kelvinRange)) }
-        add(kelvin)
+        matchWhite.setOnClickListener { actions.matchWhite() }
+        kelvinRow.addView(kelvin, params(0, WRAP, 1f))
+        kelvinRow.addView(matchWhite, params(WRAP, WRAP).apply { marginStart = dp(12) })
+        add(kelvinRow)
+        add(whiteHelp, top = 0)
 
         guides = Choices(
             text(R.string.guide),
@@ -135,7 +142,10 @@ internal class CameraPage(context: Context, private val actions: UiActions) : Pa
         }
         val modes = if (state.manualWhiteBalance) WhiteBalance.entries else NO_MANUAL
         whiteBalance.render(modes, modes.indexOf(state.whiteBalance)) { true }
-        kelvin.shown(state.manualWhiteBalance && state.whiteBalance == WhiteBalance.MANUAL)
+        val manualWhite = state.manualWhiteBalance && state.whiteBalance == WhiteBalance.MANUAL
+        kelvinRow.shown(manualWhite)
+        whiteHelp.shown(manualWhite)
+        matchWhite.enable(enabled.setup)
         kelvin.render(isoToFraction(state.kelvin, state.kelvinRange))
 
         guides.render(Guide.entries, state.guide.ordinal) { true }

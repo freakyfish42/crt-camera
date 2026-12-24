@@ -24,13 +24,14 @@ class ManualWhiteBalance private constructor(
 
     /**
      * Higher [kelvin] makes the picture warmer. Turns the automatic white balance off, which only
-     * works while CONTROL_MODE is AUTO, as it is in the templates.
+     * works while CONTROL_MODE is AUTO, as it is in the templates. [tint] is how much greener than daylight
+     * the light is.
      */
-    fun apply(request: CaptureRequest.Builder, kelvin: Int) {
+    fun apply(request: CaptureRequest.Builder, kelvin: Int, tint: Int) {
         val wanted = kelvin.coerceIn(range)
         request.set(CaptureRequest.CONTROL_AWB_MODE, CameraMetadata.CONTROL_AWB_MODE_OFF)
         if (sensor != null) {
-            val correction = sensor.correction(wanted.toDouble())
+            val correction = sensor.correction(wanted.toDouble(), whiteXy(wanted.toDouble(), tint))
             val (red, green, blue) = correction.gains.map { it.toFloat() }
             request.set(CaptureRequest.COLOR_CORRECTION_MODE, CameraMetadata.COLOR_CORRECTION_MODE_TRANSFORM_MATRIX)
             request.set(CaptureRequest.COLOR_CORRECTION_GAINS, RggbChannelVector(red, green, green, blue))
@@ -39,7 +40,7 @@ class ManualWhiteBalance private constructor(
             request.set(CaptureRequest.COLOR_CORRECTION_MODE, CameraMetadata.COLOR_CORRECTION_MODE_CCT)
             request.set(CaptureRequest.COLOR_CORRECTION_COLOR_TEMPERATURE, wanted)
             // Left out, the camera would pick a tint of its own.
-            request.set(CaptureRequest.COLOR_CORRECTION_COLOR_TINT, daylightTint(wanted.toDouble()))
+            request.set(CaptureRequest.COLOR_CORRECTION_COLOR_TINT, (daylightTint(wanted.toDouble()) + tint).coerceIn(-50, 50))
         }
     }
 
@@ -225,6 +226,21 @@ internal fun daylightTint(kelvin: Double): Int {
         hypot(u - u0, v - v0)
     }
     return (nearest / 0.01 * 50).roundToInt().coerceIn(0, 50)
+}
+
+/** The daylight white, moved to the green side by [tint], or to the pink side when that is negative. */
+internal fun whiteXy(kelvin: Double, tint: Int): Pair<Double, Double> {
+    if (tint == 0) return whiteXy(kelvin)
+    fun uv(k: Double) = whiteXy(k).let { (x, y) -> (-2 * x + 12 * y + 3).let { Pair(4 * x / it, 6 * y / it) } }
+    val (u, v) = uv(kelvin)
+    val (u1, v1) = uv(kelvin * 0.99)
+    val (u2, v2) = uv(kelvin * 1.01)
+    // At a right angle to the line of whites, towards green.
+    val step = tint / 50.0 * 0.01 / hypot(u1 - u2, v1 - v2)
+    val greenU = u - (v1 - v2) * step
+    val greenV = v + (u1 - u2) * step
+    val sum = 2 * greenU - 8 * greenV + 4
+    return Pair(3 * greenU / sum, 2 * greenV / sum)
 }
 
 /** The approximation of Kim et al., for 1667 K and more. */

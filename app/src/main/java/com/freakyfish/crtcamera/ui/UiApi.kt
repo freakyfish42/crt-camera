@@ -52,6 +52,8 @@ data class UiState(
     val whiteBalance: WhiteBalance = WhiteBalance.AUTO,
     /** Used with manual white balance. Higher makes the picture warmer. */
     val kelvin: Int = 6500,
+    /** Set by matching the white; see [com.freakyfish.crtcamera.White]. */
+    val whiteTint: Int = 0,
     val kelvinRange: IntRange = 2500..10000,
     val manualWhiteBalance: Boolean = true,
     val sound: Boolean = true,
@@ -117,6 +119,8 @@ interface UiActions {
     fun setPeaking(on: Boolean)
     fun setWhiteBalance(mode: WhiteBalance)
     fun setKelvin(kelvin: Int)
+    /** Finds the white balance from a white or gray spot in the middle of the picture. */
+    fun matchWhite()
     /** Focuses on a spot, given as parts of the upright preview's width and height, and stays there. */
     fun focusAt(x: Float, y: Float)
     fun setGuide(guide: Guide)
